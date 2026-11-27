@@ -11,7 +11,7 @@
 | Área | Situação |
 |---|---|
 | Site institucional + blog | ✅ Publicado em produção (Cloudflare Pages) |
-| SEO on-page (title, description, canonical, OG) | ✅ Padronizado nos artigos |
+| SEO on-page (title, description, canonical, OG) | ✅ Padronizado nos artigos e com OG exclusiva em serviços e artigos (27/11/2026) |
 | Schema.org (AutoBodyShop, BlogPosting, FAQ, Breadcrumb) | ✅ Implementado |
 | GEO/AEO (`llms.txt`, `llms-full.txt`, bots de IA liberados) | ✅ Implementado |
 | Captura de leads (lead gate + Worker central + Google Sheets) | ✅ Em produção |
@@ -441,13 +441,93 @@
 
 ---
 
+### Fase 17 — Pacote P1: Home como pilar único, FAQPage em massa e categorias enriquecidas (27/11/2026)
+
+> Consolidação da Home como página pilar de "funilaria e pintura em Osasco", com desarme de
+> canibalização interna, rich results de FAQ, páginas de categoria com conteúdo próprio e
+> `og:image` exclusiva por página. Nenhuma URL nova foi publicada (sitemap segue com 47 URLs).
+
+#### 1. Hierarquia semântica e anti-canibalização
+- **Home:** H2 de localização passou a `Oficina de Funilaria em Osasco: Cipava, Km 18, Centro e Bela Vista`
+  (os bairros já estavam no `areaServed` do `AutoBodyShop` e no texto da seção). `title` (46 caracteres),
+  `meta description` (151), H1 e o `WebPage`/`AutoBodyShop` (descrição, slogan, `knowsAbout`) mantidos.
+- **Páginas satélite que disputavam o termo amplo foram reescritas para o tópico específico**
+  (`title`, `og:title`, H1, `headline`, `name` do `WebPage` e item do breadcrumb):
+  - `oficina-de-funilaria-e-pintura-em-osasco-como-escolher` → **Como Escolher Oficina de Funilaria: 8 Critérios**;
+  - `como-encontrar-uma-boa-oficina-de-funilaria` → **Como Encontrar Boa Oficina de Funilaria: Checklist**;
+  - `o-que-avaliar-em-um-orcamento-de-funilaria-e-pintura` → **Orçamento de Funilaria: O Que Conferir Antes de Aprovar**;
+  - `sobre` → **Sobre a FG Car | Oficina de Funilaria e Pintura** (sem "em Osasco" no title);
+  - `categoria-autoridade-local-e-intencao-de-busca` → **Super Dicas FGCar: Guias de Funilaria em Osasco**
+    (nome sincronizado no `CollectionPage`, no `ItemList`, no breadcrumb dos 5 artigos e no `articleSection`).
+- **Links contextuais para a Home (`/`)** com âncoras descritivas em 5 variações, inseridos no rodapé do
+  bloco "Leitura complementar" de **30 artigos** (29 pelo script + `porta-nao-fecha-batida-estrutural`),
+  em **6 páginas de serviço** (card "Oficina de Funilaria e Pintura em Osasco") e nas **5 categorias**
+  (card equivalente na ponte de serviços). Ancoras genéricas `Conhecer Serviço ➔` e
+  `Conhecer Serviço e Etapas ➔` (24 ocorrências na home, serviços e categorias) foram substituídas por textos
+  específicos do serviço. Nenhuma `<a>` vazia encontrada (as únicas sem texto são botões com SVG e `aria-label`).
+
+#### 2. Colorimetria Digital consolidada como página comercial
+- `title` truncado (`...Garante o Acerto`) corrigido para **Colorimetria Digital em Osasco: Acerto Exato de Cor** (51),
+  com `og:title`, `name` do `WebPage`, breadcrumb e `headline` alinhados ao novo H1
+  **Colorimetria Digital: Acerto Exato da Cor Original do Seu Veículo**.
+- Card próprio adicionado nos **6 blocos "Outros Serviços Automotivos em Osasco"**, nas **5 pontes de
+  serviços das categorias** e no grid `#servicos` da home (7º card), com âncora descritiva
+  "Ver como funciona a colorimetria".
+
+#### 3. Rich results (`FAQPage`) e `<main>`
+- **`FAQPage` adicionado em 34 páginas** (28 artigos + 6 landing pages + colorimetria) que tinham FAQ visível
+  em `<details>/<summary>` sem schema; a Home já possuía o nó. Total: **43 páginas com `FAQPage`**
+  (`mainEntityOfPage` → `#webpage` local, `@id` → `#faq`).
+- Perguntas e respostas foram extraídas do próprio HTML visível; verificação automática de
+  correspondência exata: **43 páginas OK, 0 divergências**. As 8 setas decorativas do FAQ da home
+  receberam `aria-hidden="true"` para que o texto lido coincida com o schema.
+- **`<main id="conteudo">`** adicionado às 8 páginas que não tinham a tag (6 landing pages de serviço,
+  `/sobre` e `/contato`); a colorimetria já possuía.
+
+#### 4. Categorias do blog com conteúdo próprio (600+ palavras únicas)
+- Cada uma das 5 categorias recebeu seção `.fg-cat-content` com **introdução do tema, critérios técnicos
+  de escolha, resumo de apoio ao nicho e FAQ de 3 perguntas com `FAQPage`**:
+  | Categoria | Palavras no `<main>` | Boilerplate |
+  |---|---|---|
+  | Reparos e Manutenção | 1.039 | 32% |
+  | Pintura Automotiva e Estética | 1.006 | 32% |
+  | Restauração de Veículos | 788 | 38% |
+  | Cuidados e Prevenção | 767 | 39% |
+  | Super Dicas FGCar | 814 | 38% |
+- Bloco CSS novo no fim de `style.css` (`.fg-cat-content`, `.fg-cat-block`, `.fg-cat-text`,
+  `.fg-cat-list`, `.fg-cat-faq-item`) com tokens de `:root` e breakpoints 768/480.
+
+#### 5. `og:image` exclusiva
+- **17 imagens novas 1200×630 JPEG** (`<slug>-og.jpg`, 67–162 KB) geradas a partir de foto própria de cada
+  página para os **6 serviços** e **11 artigos** que usavam a OG institucional genérica, a capa de outro
+  artigo ou um `.webp` declarado como 1200×630.
+- `og:image`, `og:image:width/height/type` e `twitter:image` atualizados nas 17 páginas. A colorimetria já
+  tinha OG dedicada. Serviços e artigos agora têm **0 OG compartilhada** (restam apenas páginas
+  institucionais e categorias usando a OG da marca).
+
+#### Validação final (27/11/2026)
+
+| Validador | Resultado |
+|---|---|
+| `seo_checker.py . --strict` | **100/100** — 0 problemas, 0 avisos (47 páginas) |
+| `geo_checker.py . --strict` | **100%** — 0 problemas, 0 avisos (47 páginas) |
+| `validar_ontologia.py . --strict` | **100/100** — 0 problemas, 0 avisos |
+| `link_checker.py .` | 3.677 links internos, **0 problemas** |
+| `redirect_test.py` | **0 falhas** |
+| `middleware_test.mjs` | **0 falhas** |
+| `analytics_test.mjs` | **607/607** verificações, 52 páginas, 0 falhas |
+| `sitemap.xml` | 47 URLs, 0 com `.html`, 0 duplicatas (`generate_sitemap.py --write`) |
+| Balanceamento de tags (`div/section/main/details/article`) | **0 páginas desbalanceadas** |
+
+---
+
 ## 3. Pendências
 
 ### Conteúdo
 - [ ] Publicar os artigos prioritários do cluster pós-acidente (`PLANO_CONTEUDO_BLOG_FGCAR.md`, seção 4).
 - [ ] Cobrir o cluster de preços/valores (intenção comercial alta).
 - [ ] Revisar e atualizar os 26+ artigos antigos com o padrão de metadados atual (8 itens, Takeaway por último).
-- [ ] Incluir FAQ + schema `FAQPage` nos artigos que ainda não têm.
+- [x] Incluir FAQ + schema `FAQPage` nos artigos que ainda não têm. — concluído em 27/11/2026 (Fase 17): 34 páginas receberam `FAQPage` espelhando o FAQ visível; 43 páginas no total, correspondência exata verificada.
 
 ### SEO / GEO
 - [x] Revisar `lastmod` do `sitemap.xml` após cada publicação. — automatizado em 27/11/2026 (Fase 16): gerado a partir do histórico do Git.

@@ -3762,6 +3762,118 @@ body {
     border-bottom: 1px solid rgba(56, 189, 248, 0.12);
 }
 
+/* ==========================================================================
+   P1 — Conteúdo próprio das páginas de categoria do blog
+   Blocos discursivos e FAQ curto (fundo escuro das categorias)
+   ========================================================================== */
+.fg-cat-content {
+    margin-top: 55px;
+    padding: 36px 34px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+
+.fg-cat-content h2 {
+    font-size: clamp(21px, 2.4vw, 26px);
+    font-weight: 800;
+    color: var(--text-primary);
+    line-height: 1.3;
+    margin: 0 0 14px 0;
+}
+
+.fg-cat-content h2 + .fg-cat-text {
+    margin-top: 0;
+}
+
+.fg-cat-block + .fg-cat-block {
+    margin-top: 32px;
+    padding-top: 28px;
+    border-top: 1px solid var(--border-color);
+}
+
+.fg-cat-text {
+    color: var(--text-secondary);
+    font-size: 16px;
+    line-height: 1.75;
+    margin: 0 0 14px 0;
+}
+
+.fg-cat-text a {
+    color: var(--brand-cyan);
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.fg-cat-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 14px 0;
+}
+
+.fg-cat-list li {
+    position: relative;
+    padding-left: 24px;
+    margin-bottom: 10px;
+    color: var(--text-secondary);
+    font-size: 16px;
+    line-height: 1.7;
+}
+
+.fg-cat-list li::before {
+    content: "✔";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--brand-cyan);
+    font-weight: 800;
+}
+
+.fg-cat-list strong {
+    color: var(--text-primary);
+}
+
+.fg-cat-faq-item {
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 10px;
+}
+
+.fg-cat-faq-item summary {
+    cursor: pointer;
+    font-weight: 800;
+    color: var(--text-primary);
+    font-size: 16px;
+    line-height: 1.45;
+}
+
+.fg-cat-faq-item p {
+    color: var(--text-secondary);
+    font-size: 15px;
+    line-height: 1.7;
+    margin: 12px 0 0 0;
+}
+
+@media (max-width: 768px) {
+    .fg-cat-content {
+        padding: 26px 20px;
+    }
+}
+
+@media (max-width: 480px) {
+    .fg-cat-content {
+        padding: 22px 16px;
+    }
+
+    .fg-cat-text,
+    .fg-cat-list li {
+        font-size: 15px;
+    }
+}
+
+
 .rich-text-block {
     max-width: 1020px;
     margin: 0 auto;
