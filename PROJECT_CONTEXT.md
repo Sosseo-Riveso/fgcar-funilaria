@@ -164,8 +164,9 @@ O NAP do site deve bater 100% com o Google Perfil da Empresa.
 - **Imagens:** nomes em minúsculas com hífens (sem espaços/acentos). Conteúdo publicado usa **WebP**
   (capas até ~250 KB, dimensões originais preservadas para o `width`/`height`); a primeira imagem de
   conteúdo é a de abertura/LCP e usa `loading="eager"` + `fetchpriority="high"`.
-  Masters JPG/PNG e imagens não referenciadas ficam fora do deploy (`.assetsignore`, seção 10) e o
-  PNG de origem fora do Git (`.gitignore`).
+  Masters JPG/PNG e imagens não referenciadas não são servidos: a proteção efetiva é o bloco
+  “arquivos internos” de `functions/_middleware.js` (o `.assetsignore` não é aplicado pelo Pages
+  estático) e o PNG de origem saiu do Git (`.gitignore`).
 - **OG image:** JPG 1200×630 — `images/og-funilaria-pintura-osasco.jpg` (institucional) ou
   `<nome>-og.jpg` (derivada da capa de cada artigo).
 - **CSS:** variáveis de `:root`, componentes com prefixo, sem `!important`.

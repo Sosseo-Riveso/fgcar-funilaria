@@ -124,10 +124,16 @@ __pycache__/
 # --------------------------------------------------------------------------
 # 10) MIDIA FONTE / NAO REFERENCIADA (pacote P0 - 27/11/2026)
 #    O site publica apenas as capas WebP, a versao OG 1200x630 e o logo.
-#    Masters JPG e PNGs de origem ficam no disco (e no Git) como fonte de
-#    reprocessamento, mas NAO sao enviados no deploy.
-#    Regra de ouro: toda excecao re-incluida abaixo e um arquivo usado por
-#    alguma pagina (logo) ou por compartilhamento (og:*).
+#    Masters JPG e PNGs de origem ficam no disco como fonte de reprocessamento.
+#    NAO SAO ENVIADOS no deploy e respondem 404.
+#    Regra de ouro: toda excecao reincluida abaixo e um arquivo usado por
+#    alguma pagina (logo/favicon) ou por compartilhamento (og:*).
+#
+#    ATENCAO: o Cloudflare Pages (deploy estatico, sem build) NAO aplica este
+#    arquivo - .assetsignore vale para Workers Static Assets. A protecao
+#    efetiva em producao esta em functions/_middleware.js (bloco "arquivos
+#    internos"), e os PNGs sairam do Git (.gitignore). Mantenha as duas camadas
+#    em sincronia ao publicar midia nova.
 # --------------------------------------------------------------------------
 images/*.png
 !images/logo-fgcar.png

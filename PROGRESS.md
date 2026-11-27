@@ -382,16 +382,25 @@
   página continua fora do índice por `noindex`.
 
 #### 2. Higiene de arquivos de desenvolvimento e mídia pesada
-- `.assetsignore` recebeu a seção **10) Mídia fonte / não referenciada**:
-  - `images/*.png` bloqueado, com re-inclusão de `images/logo-fgcar.png` (único PNG usado pelo site);
-  - `images/*.jpg` e `images/*/*.jpg` bloqueados, com re-inclusão de `images/*-og.jpg` e
-    `images/og-funilaria-pintura-osasco.jpg` (únicos JPG ainda servidos).
-  - Validação das regras com `git check-ignore --no-index`: logo, `-og.jpg`, `og` master, `.webp`,
-    `404.html` e `style.css` **publicados**; PNGs de origem e masters JPG **ignorados**.
-- `.gitignore` passou a ignorar `images/*.png` (exceto o logo). Dez PNGs de origem (28,4 MB) foram
-  retirados do versionamento com `git rm --cached` e permanecem no disco como fonte
-  (inclui `Funilaria e Pintura em Osasco.png`, usado pelo `hero_image_optimize.py`).
-- Templates continuam bloqueados (`template-*.html`), assim como `README.md`, `PROJECT_CONTEXT.md`,
+- **Descoberta em produção:** o Cloudflare Pages (deploy estático, sem build) **não aplica o
+  `.assetsignore`** — o arquivo vale para Workers Static Assets. Antes da correção, `/PROGRESS.md`,
+  `/README.md`, `/ANALISE_PROJETO.md`, `/GOOGLE-APPS-SCRIPT-CRM.js`, `/template-*` (via 301) e os
+  masters JPG respondiam **200**. A proteção efetiva passou a ser feita em duas camadas:
+  1. **`functions/_middleware.js` — bloco “arquivos internos”**: responde **404** (com
+     `X-Robots-Tag: noindex, follow`) para `*.md`, `*.py`, `*.mjs`, `*.docx`, `*.map`, `*.log`,
+     `*.tmp`, `.js` fora de `script.js`/`analytics.js`, `.txt` fora de `robots.txt`/`llms.txt`/
+     `llms-full.txt`, `template-*`, nomes iniciados por `_`/`.`, pastas `artigos/`, `scripts/`,
+     `functions/`, `scratch/`, PNGs diferentes de `logo-fgcar.png` e JPGs diferentes de
+     `*-og.jpg`/`og-funilaria-pintura-osasco.jpg`. `/favicon.png`, `style.css`, `sitemap.xml`,
+     `.webp`, o logo e as versões OG seguem **200**.
+  2. **`.gitignore` + `git rm --cached`**: dez PNGs de origem (28,4 MB) saíram do versionamento
+     (permanecem no disco, inclusive `Funilaria e Pintura em Osasco.png`, usado pelo
+     `hero_image_optimize.py`), então também deixam de existir no build.
+- `.assetsignore` recebeu a seção **10) Mídia fonte / não referenciada** (`images/*.png`,
+  `images/*.jpg`, `images/*/*.jpg` com re-inclusão do logo, `*-og.jpg` e do OG master). O arquivo
+  fica como documentação e como defesa para uma futura migração para Workers — **não** é o que
+  bloqueia hoje.
+- Templates continuam bloqueados no middleware, assim como `README.md`, `PROJECT_CONTEXT.md`,
   `PROGRESS.md`, `ANALISE_PROJETO.md`, `PLANO_CONTEUDO_BLOG_FGCAR.md` e os `.md` de `artigos/`.
 
 #### 3. Imagens: WebP ≤ 250 KB + OG 1200×630
@@ -425,7 +434,7 @@
 | `validar_ontologia.py . --strict` | **100/100** — 0 problemas, 0 avisos |
 | `link_checker.py .` | 3.583 links internos, **0 problemas** |
 | `redirect_test.py` | **0 falhas** |
-| `middleware_test.mjs` | **0 falhas** (23 casos) |
+| `middleware_test.mjs` | **0 falhas** (51 casos, incluindo o bloqueio de arquivos internos) |
 | `analytics_test.mjs` | **607/607** verificações, 52 páginas, 0 falhas |
 | Referências `images/*` quebradas | **0** |
 | Divergência `width`/`height` × dimensão real | **0** |
