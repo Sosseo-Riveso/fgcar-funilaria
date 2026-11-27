@@ -1,7 +1,7 @@
 # Project Context — FG Car Oficina Funilaria e Pintura
 
 > Documento de contexto do projeto. Serve como briefing permanente para pessoas e agentes de IA.
-> Última atualização: **02/11/2026**.
+> Última atualização: **27/11/2026**.
 
 ---
 
@@ -128,7 +128,9 @@ Definida em `style.css` dentro de `:root`.
 
 **Artigos (~29 na raiz):** dores pós-batida, custos, escolha de oficina, manutenção da pintura, restauração de antigos, erros de repintura e guias técnicos.
 
-**Técnicos / controle:** `painel-leads.html` (protegido por `noindex` no `robots.txt`), `script.js` (lead gate), `GOOGLE-APPS-SCRIPT-CRM.js` (webhook Sheets), `sitemap.xml` (45 URLs), `robots.txt`, `llms.txt`, `llms-full.txt`.
+**Técnicos / controle:** `painel-leads.html` (protegido por `noindex` no `robots.txt`), `404.html`
+(resposta de erro com `noindex, follow`, fora do sitemap e dos auditores), `script.js` (lead gate),
+`GOOGLE-APPS-SCRIPT-CRM.js` (webhook Sheets), `sitemap.xml` (47 URLs), `robots.txt`, `llms.txt`, `llms-full.txt`.
 
 **Templates:** `template-post-padrao.html` (oficial), `template-post-cuidados-e-prevencao.html` e
 `template-post-restauracao-de-veiculos.html` (variações por categoria) e `template-artigo.html` (legado/descontinuado).
@@ -159,8 +161,13 @@ O NAP do site deve bater 100% com o Google Perfil da Empresa.
 
 - **URLs:** sem `.html` (301 forçado no `_redirects`, regerado por `scripts/generate_redirects.py`) e sempre com barra inicial.
 - **Slugs:** minúsculas, hífens, palavra-chave no início.
-- **Imagens:** nomes em minúsculas com hífens (sem espaços/acentos), preferencialmente JPG/WebP otimizados; capas de artigo em `/images`.
-- **OG image:** JPG 1200×630 (`images/og-funilaria-pintura-osasco.jpg`).
+- **Imagens:** nomes em minúsculas com hífens (sem espaços/acentos). Conteúdo publicado usa **WebP**
+  (capas até ~250 KB, dimensões originais preservadas para o `width`/`height`); a primeira imagem de
+  conteúdo é a de abertura/LCP e usa `loading="eager"` + `fetchpriority="high"`.
+  Masters JPG/PNG e imagens não referenciadas ficam fora do deploy (`.assetsignore`, seção 10) e o
+  PNG de origem fora do Git (`.gitignore`).
+- **OG image:** JPG 1200×630 — `images/og-funilaria-pintura-osasco.jpg` (institucional) ou
+  `<nome>-og.jpg` (derivada da capa de cada artigo).
 - **CSS:** variáveis de `:root`, componentes com prefixo, sem `!important`.
 - **JS:** sem dependências externas; o lead gate intercepta `wa.me`.
 - **Versionamento:** `git push` na `main` publica direto na Cloudflare Pages.

@@ -121,3 +121,19 @@ scripts/
 *.pyc
 __pycache__/
 
+# --------------------------------------------------------------------------
+# 10) MIDIA FONTE / NAO REFERENCIADA (pacote P0 - 27/11/2026)
+#    O site publica apenas as capas WebP, a versao OG 1200x630 e o logo.
+#    Masters JPG e PNGs de origem ficam no disco (e no Git) como fonte de
+#    reprocessamento, mas NAO sao enviados no deploy.
+#    Regra de ouro: toda excecao re-incluida abaixo e um arquivo usado por
+#    alguma pagina (logo) ou por compartilhamento (og:*).
+# --------------------------------------------------------------------------
+images/*.png
+!images/logo-fgcar.png
+
+images/*.jpg
+images/*/*.jpg
+!images/*-og.jpg
+!images/og-funilaria-pintura-osasco.jpg
+

@@ -2,7 +2,7 @@
 
 > Registro cronológico de implementações, decisões e pendências do projeto.
 > **Atualize este arquivo ao final de cada entrega relevante.**
-> Última atualização: **19/11/2026**.
+> Última atualização: **27/11/2026**.
 
 ---
 
@@ -361,6 +361,77 @@
   alteração (nenhum HTML foi tocado).
 
 
+### Fase 16 — Pacote P0: 404 real, higiene de arquivos, imagens WebP e lastmod real (27/11/2026)
+
+> Execução do pacote P0 sem alterar conteúdo editorial: nenhum texto de artigo foi reescrito.
+> Mudanças restritas a `<head>` (OG/robots), referências de imagem, datas de atualização,
+> configuração de deploy e criação da página de erro.
+
+#### 1. Página 404 própria (fim do soft-404)
+- Criado `404.html` com `<meta name="robots" content="noindex, follow">`, sem `canonical`,
+  header sticky padrão (logo, navegação e WhatsApp), bloco `.fg-404-*` escopado no próprio arquivo,
+  CTA principal para envio de fotos no WhatsApp, atalhos para os 6 serviços, categorias, `/sobre` e
+  `/contato`, além do NAP completo (endereço, CEP, telefone e horário).
+- Bootstrap do GA4 idêntico ao das demais páginas (Consent Mode v2 + filtro `?interno=sosseo`),
+  `analytics.js` e `script.js` incluídos — o 404 passa a ser medido em vez de cair na home.
+- `404.html` é **excluída** de `sitemap.xml`, `generate_redirects.py`, `seo_checker.py`,
+  `geo_checker.py`, `validar_ontologia.py`, `link_checker.py` e `redirect_test.py`: é resposta de
+  erro, não rota pública indexável. As rotas inexistentes agora retornam o arquivo com status 404
+  (antes o Pages devolvia a home com 200).
+- `_redirects` não ganhou regra para `/404` — o middleware já normaliza `/404.html` → `/404` e a
+  página continua fora do índice por `noindex`.
+
+#### 2. Higiene de arquivos de desenvolvimento e mídia pesada
+- `.assetsignore` recebeu a seção **10) Mídia fonte / não referenciada**:
+  - `images/*.png` bloqueado, com re-inclusão de `images/logo-fgcar.png` (único PNG usado pelo site);
+  - `images/*.jpg` e `images/*/*.jpg` bloqueados, com re-inclusão de `images/*-og.jpg` e
+    `images/og-funilaria-pintura-osasco.jpg` (únicos JPG ainda servidos).
+  - Validação das regras com `git check-ignore --no-index`: logo, `-og.jpg`, `og` master, `.webp`,
+    `404.html` e `style.css` **publicados**; PNGs de origem e masters JPG **ignorados**.
+- `.gitignore` passou a ignorar `images/*.png` (exceto o logo). Dez PNGs de origem (28,4 MB) foram
+  retirados do versionamento com `git rm --cached` e permanecem no disco como fonte
+  (inclui `Funilaria e Pintura em Osasco.png`, usado pelo `hero_image_optimize.py`).
+- Templates continuam bloqueados (`template-*.html`), assim como `README.md`, `PROJECT_CONTEXT.md`,
+  `PROGRESS.md`, `ANALISE_PROJETO.md`, `PLANO_CONTEUDO_BLOG_FGCAR.md` e os `.md` de `artigos/`.
+
+#### 3. Imagens: WebP ≤ 250 KB + OG 1200×630
+- 49 imagens de conteúdo (capas e técnicas) convertidas de JPG para WebP preservando as dimensões
+  originais (1376×768), com **qualidade 82 e `method=6`**: **38,12 MB → 8,21 MB (-78%)**.
+  Nenhum WebP passou de **199 KB** (alvo ≤ 250 KB). Como as dimensões não mudaram, todos os
+  `width`/`height` já declarados continuam corretos (verificado por script: 0 divergências).
+- 20 imagens usadas em `og:image`/`twitter:image` ganharam versão dedicada `<nome>-og.jpg` em
+  **1200×630** (crop central, JPEG progressivo, ≤ 160 KB); as metas `og:image:width/height/type`
+  seguem corretas. O master `og-funilaria-pintura-osasco.jpg` foi mantido.
+- `loading="eager"` + `fetchpriority="high"` aplicados à **primeira imagem de conteúdo** (capa/LCP)
+  de 41 páginas; `loading="lazy"` removido dessa posição. Imagens técnicas e de cards seguem `lazy`.
+  A home já usava `eager` + `fetchpriority="high"` no hero (Fase 13), sem alteração.
+- 0 referências quebradas: 83 caminhos `images/*` conferidos, todos existentes no disco.
+
+#### 4. Sitemap com `lastmod` real
+- `scripts/generate_sitemap.py` agora calcula `lastmod` por página via `git log -1 --format=%cs`
+  e usa a data do dia quando o arquivo tem alteração ainda não commitada.
+- `sitemap.xml` regerado com `--write`: **47 URLs**, 0 com `.html`, 0 duplicatas, 404 ausente.
+- 44 páginas alteradas tiveram `dateModified` no JSON-LD (75 ocorrências), o aviso visível
+  (`Atualizado em <time datetime>`) e a barra de autoria alinhados a **27/11/2026**;
+  `datePublished` permaneceu intacto. Páginas não tocadas (`/contato`, `/politica-de-privacidade`,
+  `/termos-de-uso`) mantiveram suas datas reais de commit no sitemap.
+
+#### Validação final (27/11/2026)
+
+| Validador | Resultado |
+|---|---|
+| `seo_checker.py . --strict` | **100/100** — 0 problemas, 0 avisos (47 páginas) |
+| `geo_checker.py . --strict` | **100%** — 0 problemas, 0 avisos (47 páginas) |
+| `validar_ontologia.py . --strict` | **100/100** — 0 problemas, 0 avisos |
+| `link_checker.py .` | 3.583 links internos, **0 problemas** |
+| `redirect_test.py` | **0 falhas** |
+| `middleware_test.mjs` | **0 falhas** (23 casos) |
+| `analytics_test.mjs` | **607/607** verificações, 52 páginas, 0 falhas |
+| Referências `images/*` quebradas | **0** |
+| Divergência `width`/`height` × dimensão real | **0** |
+
+---
+
 ## 3. Pendências
 
 ### Conteúdo
@@ -370,9 +441,9 @@
 - [ ] Incluir FAQ + schema `FAQPage` nos artigos que ainda não têm.
 
 ### SEO / GEO
-- [ ] Revisar `lastmod` do `sitemap.xml` após cada publicação.
+- [x] Revisar `lastmod` do `sitemap.xml` após cada publicação. — automatizado em 27/11/2026 (Fase 16): gerado a partir do histórico do Git.
 - [ ] Auditar links internos (clusters por categoria) e corrigir órfãos.
-- [x] Monitorar Core Web Vitals (peso das capas e do vídeo de fundo da home). — vídeo em loop removido em 11/11/2026 (Fase 13); segue o acompanhamento das capas.
+- [x] Monitorar Core Web Vitals (peso das capas e do vídeo de fundo da home). — vídeo em loop removido em 11/11/2026 (Fase 13); capas convertidas para WebP ≤ 199 KB e capa em `eager`/`fetchpriority="high"` em 27/11/2026 (Fase 16).
 - [ ] Validar rich results (BlogPosting/FAQ) no Search Console.
 - [ ] **`og:locale` ausente** em 44 das 45 páginas publicadas (só a home declara o locale).
 - [x] Home sem `og:site_name` (resolvido em 04/11/2026, junto com `og:image:alt` e Twitter Card); 29 artigos sem `og:image:width/height/type`.
@@ -406,8 +477,9 @@
 ### Performance
 - [ ] LCP do hero: vídeo de fundo de 2,1 MB com `autoplay`; avaliar `preload="none"` e carregamento pós-`load`
       (exige alteração no `script.js`, que é arquivo protegido).
-- [ ] Limpar `images/`: PNGs não referenciados (7,8 MB, 7,5 MB e 6,8 MB) e arquivos com espaço no nome,
-      que contrariam a convenção de nomes do `.clinerules` §5.3.
+- [x] Limpar `images/`: PNGs não referenciados (7,8 MB, 7,5 MB e 6,8 MB) e arquivos com espaço no nome.
+      Resolvido em 27/11/2026 (Fase 16): PNGs retirados do Git e do deploy; masters JPG e PNGs não são mais
+      servidos; capas em WebP (≤ 199 KB).
 
 ### Infra / operação
 - [ ] Manter `_headers` limitado ao domínio provisório (revisar ao migrar de Pages para Workers).

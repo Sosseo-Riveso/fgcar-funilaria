@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Google Analytics 4 (G-716HE8LM4J) — Consent Mode v2, medição anônima e filtro de tráfego interno -->
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+
+        (function () {
+            var CONSENT_KEY = 'fgcar_cookie_consent';
+            var INTERNAL_KEY = 'fgcar_internal_traffic';
+            var consent = null;
+            var isInternal = false;
+
+            try { consent = window.localStorage.getItem(CONSENT_KEY); } catch (err) { consent = null; }
+            try { isInternal = window.localStorage.getItem(INTERNAL_KEY) === '1'; } catch (err) { isInternal = false; }
+
+            /* Filtro de tráfego interno da agência: ?interno=sosseo ativa; ?interno=0 remove a marcação. */
+            try {
+                var params = new URLSearchParams(window.location.search);
+                if (params.has('interno')) {
+                    isInternal = params.get('interno') === 'sosseo';
+                    if (isInternal) {
+                        window.localStorage.setItem(INTERNAL_KEY, '1');
+                    } else {
+                        window.localStorage.removeItem(INTERNAL_KEY);
+                    }
+                    params.delete('interno');
+                    var restQuery = params.toString();
+                    window.history.replaceState(null, '', window.location.pathname + (restQuery ? '?' + restQuery : '') + window.location.hash);
+                }
+            } catch (err) {}
+
+            /* Consent Mode v2 (LGPD): estatística anônima por padrão; publicidade bloqueada até o aceite. */
+            gtag('consent', 'default', {
+                analytics_storage: consent === 'denied' ? 'denied' : 'granted',
+                ad_storage: 'denied',
+                ad_user_data: 'denied',
+                ad_personalization: 'denied',
+                wait_for_update: 500
+            });
+
+            /* Visitante que já aceitou: libera os quatro sinais antes do config. */
+            if (consent === 'accepted') {
+                gtag('consent', 'update', {
+                    analytics_storage: 'granted',
+                    ad_storage: 'granted',
+                    ad_user_data: 'granted',
+                    ad_personalization: 'granted'
+                });
+            }
+
+            gtag('js', new Date());
+
+            var gaConfig = {
+                anonymize_ip: true,
+                send_page_view: true
+            };
+            if (isInternal) {
+                gaConfig.traffic_type = 'internal';
+            }
+            gtag('config', 'G-716HE8LM4J', gaConfig);
+
+            /* Loader único do gtag.js — nenhum outro carregamento na página. */
+            var gaLoader = document.createElement('script');
+            gaLoader.async = true;
+            gaLoader.src = 'https://www.googletagmanager.com/gtag/js?id=G-716HE8LM4J';
+            document.head.appendChild(gaLoader);
+        })();
+    </script>
+
+    <title>Página não encontrada (404) | FG Car Osasco</title>
+    <meta name="description" content="O endereço acessado não existe ou foi movido. Volte para a home da FG Car ou fale com a oficina de funilaria e pintura em Osasco pelo WhatsApp.">
+    <meta name="robots" content="noindex, follow">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Página não encontrada (404) | FG Car Osasco">
+    <meta property="og:description" content="O endereço acessado não existe ou foi movido. Volte para a home da FG Car ou fale com a oficina pelo WhatsApp.">
+    <meta property="og:image" content="https://funilariaosasco.com.br/images/og-funilaria-pintura-osasco.jpg?v=20261026">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:locale" content="pt_BR">
+    <meta property="og:site_name" content="FG Car Oficina Funilaria e Pintura">
+    <meta property="og:url" content="https://funilariaosasco.com.br/404">
+    <meta name="twitter:card" content="summary_large_image">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Favicon Oficial FG Car -->
+    <link rel="icon" type="image/png" sizes="300x300" href="favicon.png">
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="apple-touch-icon" href="favicon.png">
+
+    <!-- CSS Base do Site -->
+    <link rel="stylesheet" href="style.css?v=20261127a">
+
+    <style>
+        /* Bloco escopado apenas nesta página (404) */
+        .fg-404-main {
+            padding: 70px 0 90px;
+            background: radial-gradient(circle at 50% 0%, rgba(2, 132, 199, 0.18) 0%, rgba(7, 11, 20, 1) 65%);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .fg-404-card {
+            max-width: 880px;
+            margin: 0 auto;
+            text-align: center;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 18px;
+            padding: 46px 36px;
+        }
+
+        .fg-404-code {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: clamp(64px, 12vw, 104px);
+            font-weight: 800;
+            line-height: 1;
+            color: var(--brand-gold);
+            margin: 0 0 12px;
+        }
+
+        .fg-404-card h1 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: clamp(26px, 4vw, 36px);
+            font-weight: 800;
+            color: var(--text-primary);
+            margin: 0 0 16px;
+        }
+
+        .fg-404-card p {
+            color: var(--text-secondary);
+            font-size: 17px;
+            line-height: 1.75;
+            margin: 0 0 18px;
+        }
+
+        .fg-404-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            justify-content: center;
+            margin: 28px 0 34px;
+        }
+
+        .fg-404-actions .btn {
+            display: inline-block;
+            padding: 14px 26px;
+            font-size: 15px;
+            text-decoration: none;
+        }
+
+        .fg-404-actions .btn-outline {
+            background: transparent;
+            border: 1px solid var(--brand-cyan);
+            color: var(--brand-cyan);
+            font-weight: 700;
+            border-radius: 8px;
+        }
+
+        .fg-404-actions .btn-outline:hover,
+        .fg-404-actions .btn-outline:focus-visible {
+            background: rgba(56, 189, 248, 0.12);
+        }
+
+        .fg-404-links {
+            max-width: 720px;
+            margin: 0 auto;
+            text-align: left;
+        }
+
+        .fg-404-links h2 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 20px;
+            color: var(--brand-cyan);
+            text-align: center;
+            margin: 0 0 16px;
+        }
+
+        .fg-404-links ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 10px 22px;
+        }
+
+        .fg-404-links a {
+            color: var(--brand-cyan);
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .fg-404-links a:hover,
+        .fg-404-links a:focus-visible {
+            text-decoration: underline;
+        }
+
+        .fg-404-nap {
+            margin-top: 34px;
+            padding-top: 24px;
+            border-top: 1px solid var(--border-color);
+            font-size: 14px;
+            color: var(--text-muted);
+            line-height: 1.7;
+        }
+
+        @media (max-width: 480px) {
+            .fg-404-card {
+                padding: 34px 20px;
+            }
+
+            .fg-404-actions .btn {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Cabeçalho Principal (Sticky) -->
+    <header class="main-header" id="header">
+        <div class="container header-container">
+            <a href="/" class="brand-logo" aria-label="FG Car Oficina — Início">
+                <img src="images/logo-fgcar.png" alt="FG Car Oficina Funilaria e Pintura em Osasco" loading="eager" width="259" height="164" class="brand-img-logo">
+                <div class="logo-text">
+                    <span class="logo-title">Funilaria e Pintura <span class="logo-city">Osasco</span></span>
+                </div>
+            </a>
+
+            <nav class="desktop-nav" aria-label="Menu principal">
+                <ul class="nav-links">
+                    <li><a href="/#inicio">Início</a></li>
+                    <li class="has-dropdown">
+                        <a href="/#servicos" class="dropdown-trigger">
+                            Serviços <span class="dropdown-arrow">▾</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a href="/funilaria-de-colisao-e-batidas">Funilaria de Colisão & Batidas</a></li>
+                            <li><a href="/pintura-em-estufa-climatizada">Pintura em Estufa Climatizada</a></li>
+                            <li><a href="/martelinho-de-ouro-express">Martelinho de Ouro Express</a></li>
+                            <li><a href="/recuperacao-de-para-choques">Recuperação de Para-choques</a></li>
+                            <li><a href="/polimento-tecnico-e-cristalizacao">Polimento Técnico & Cristalização</a></li>
+                            <li><a href="/retoques-rapidos-spot-repair">Retoques Rápidos (Spot Repair)</a></li>
+                        </ul>
+                    </li>
+                    <li><a href="/#cabine-destaque">Cabine de Pintura</a></li>
+                    <li class="has-dropdown">
+                        <a href="/categoria-reparos-e-manutencao" class="dropdown-trigger">
+                            Blog <span class="dropdown-arrow">▾</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a href="/categoria-reparos-e-manutencao">Reparos e Manutenção de Funilaria</a></li>
+                            <li><a href="/categoria-pintura-automotiva-e-estetica">Pintura Automotiva e Estética</a></li>
+                            <li><a href="/categoria-restauracao-de-veiculos">Restauração de Veículos</a></li>
+                            <li><a href="/categoria-cuidados-e-prevencao">Cuidados e Prevenção</a></li>
+                            <li><a href="/categoria-autoridade-local-e-intencao-de-busca">Super Dicas FGCar em Osasco</a></li>
+                        </ul>
+                    </li>
+                    <li><a href="/sobre">Sobre</a></li>
+                    <li><a href="/contato">Contato</a></li>
+                </ul>
+            </nav>
+
+            <div class="header-actions">
+                <a href="https://wa.me/5511947727682?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento%20de%20funilaria%20para%20o%20meu%20carro." class="btn btn-primary btn-header" target="_blank" rel="noopener">
+                    <span>⚡ WhatsApp Orçamento</span>
+                </a>
+                <a href="https://wa.me/5511947727682?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento%20de%20funilaria%20para%20o%20meu%20carro." class="mobile-whatsapp-btn" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                        <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+                    </svg>
+                </a>
+                <button class="mobile-toggle" id="mobileToggle" aria-label="Abrir menu de navegação">
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Menu Mobile Drawer -->
+        <div class="mobile-drawer" id="mobileDrawer">
+            <div class="mobile-drawer-topbar">
+                <a href="/" class="mobile-drawer-brand" aria-label="FG Car - Início">
+                    <img src="images/logo-fgcar.png" alt="FG Car Oficina Funilaria e Pintura em Osasco" style="height: 40px; width: auto;" loading="eager" width="259" height="164">
+                </a>
+                <button type="button" class="mobile-drawer-close" id="mobileDrawerClose" aria-label="Fechar Menu">
+                    ✕ Fechar
+                </button>
+            </div>
+            <ul class="mobile-nav-links">
+                <li><a href="/" class="mobile-link">Início</a></li>
+                <li><a href="/sobre" class="mobile-link">Sobre a FG Car</a></li>
+                <li><a href="/#servicos" class="mobile-link">Serviços</a></li>
+                <li><a href="/categoria-reparos-e-manutencao" class="mobile-link">Blog Automotivo</a></li>
+                <li><a href="/contato" class="mobile-link">Fale Conosco / Contato</a></li>
+            </ul>
+        </div>
+    </header>
+
+    <!-- Conteúdo da Página 404 -->
+    <main class="fg-404-main" id="conteudo">
+        <div class="container">
+            <div class="fg-404-card">
+                <p class="fg-404-code" aria-hidden="true">404</p>
+                <h1>Esta página não foi encontrada</h1>
+                <p>
+                    O endereço que você acessou não existe mais ou foi movido para outra rota.
+                    O conteúdo do site da FG Car continua disponível na página inicial e nas páginas de serviços.
+                </p>
+                <p>
+                    Se você procura um orçamento de <strong>funilaria e pintura em Osasco</strong>, envie as fotos do veículo
+                    no WhatsApp e a equipe técnica responde com a orientação inicial.
+                </p>
+
+                <div class="fg-404-actions">
+                    <a href="https://wa.me/5511947727682?text=Ol%C3%A1!%20Cheguei%20por%20uma%20p%C3%A1gina%20que%20n%C3%A3o%20existe%20no%20site%20e%20gostaria%20de%20um%20or%C3%A7amento%20de%20funilaria." class="btn btn-primary" target="_blank" rel="noopener">
+                        Enviar fotos no WhatsApp
+                    </a>
+                    <a href="/" class="btn btn-outline">
+                        Voltar para a Página Inicial
+                    </a>
+                </div>
+
+                <div class="fg-404-links">
+                    <h2>Atalhos úteis</h2>
+                    <ul>
+                        <li><a href="/funilaria-de-colisao-e-batidas">Funilaria de Colisão e Batidas</a></li>
+                        <li><a href="/pintura-em-estufa-climatizada">Pintura em Estufa Climatizada</a></li>
+                        <li><a href="/martelinho-de-ouro-express">Martelinho de Ouro Express</a></li>
+                        <li><a href="/recuperacao-de-para-choques">Recuperação de Para-choques</a></li>
+                        <li><a href="/polimento-tecnico-e-cristalizacao">Polimento Técnico e Cristalização</a></li>
+                        <li><a href="/retoques-rapidos-spot-repair">Retoques Rápidos (Spot Repair)</a></li>
+                        <li><a href="/categoria-reparos-e-manutencao">Blog de Reparos e Manutenção</a></li>
+                        <li><a href="/sobre">Sobre a Oficina</a></li>
+                        <li><a href="/contato">Contato e Localização</a></li>
+                    </ul>
+                </div>
+
+                <div class="fg-404-nap">
+                    <p>
+                        <strong>FG Car Oficina e Funilaria e Pintura</strong><br>
+                        Av. Visconde de Nova Granada, 3121 — Cipava, Osasco/SP — CEP 06075-380<br>
+                        WhatsApp: +55 11 94772-7682<br>
+                        Segunda a sexta: 08:00–18:00 · Sábado: 08:00–12:00
+                    </p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Rodapé enxuto com NAP -->
+    <footer class="main-footer">
+        <div class="footer-bottom">
+            <div class="container footer-bottom-flex">
+                <p>© 2026 FG Car Oficina Funilaria e Pintura — Todos os direitos reservados. • <a href="/politica-de-privacidade" style="color: #94a3b8; text-decoration: underline;">Política de Privacidade</a> • <a href="/termos-de-uso" style="color: #94a3b8; text-decoration: underline;">Termos de Uso</a></p>
+                <p>Estrutura de Alta Performance por <strong>SOSSEO Sites</strong></p>
+            </div>
+        </div>
+    </footer>
+
+    <script src="analytics.js?v=20261117a"></script>
+    <script src="script.js?v=20261020a"></script>
+</body>
+</html>
