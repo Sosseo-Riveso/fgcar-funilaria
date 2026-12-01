@@ -556,6 +556,8 @@
   **Arquivar/Restaurar** — enviados por `PATCH` para o KV, preservando explicitamente `data`, `hora`,
   `timestamp` e `createdAt`.
 - `renderLeadsTable([])` deixou de cair em `getLeads()` (limpava a tela e recarregava tudo).
+- Hora desconhecida não é mais exibida como `00:00`: fica vazia (`—`) e, ao consolidar, o registro
+  herda a hora real da outra fonte (caso da linha `lead_17`, que mostrava `00:00` em 31/10).
 
 #### Validação
 | Verificação | Resultado |

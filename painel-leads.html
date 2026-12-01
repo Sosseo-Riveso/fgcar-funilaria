@@ -1052,8 +1052,9 @@
             const horaBruta = String(lead.hora || '').trim();
 
             if (/^\d{2}\/\d{2}\/\d{4}$/.test(dataBruta)) {
-                const hora = horaDoValorLead(horaBruta) || '00:00';
-                const combinado = formatarDataHoraLead(`${dataBruta} ${hora}`);
+                // hora desconhecida fica vazia (nada de "00:00" inventado)
+                const hora = horaDoValorLead(horaBruta);
+                const combinado = formatarDataHoraLead(`${dataBruta} ${hora || '12:00'}`);
                 return { data: dataBruta, hora: hora, timestamp: combinado ? combinado.timestamp : 0 };
             }
 
@@ -1063,8 +1064,10 @@
                 || formatarDataHoraLead(lead.timestamp)
                 || formatarDataHoraLead(dataBruta);
             if (direto) {
-                const hora = horaDoValorLead(horaBruta) || direto.hora;
-                return { data: direto.data, hora: hora, timestamp: direto.timestamp };
+                // a hora explícita manda; a derivada só vale quando não é meia-noite
+                const explicita = horaDoValorLead(horaBruta);
+                const derivada = direto.hora && direto.hora !== '00:00' ? direto.hora : '';
+                return { data: direto.data, hora: explicita || derivada, timestamp: direto.timestamp };
             }
 
             const hora = horaDoValorLead(horaBruta);
@@ -1133,6 +1136,13 @@
                 const novo = String(complemento[campo] || '').trim();
                 if (!atual && novo) saida[campo] = complemento[campo];
             });
+            // se o principal está sem hora (linha só com data), herda a hora do outro
+            const horaPrincipal = String(saida.hora || '').trim();
+            const horaComplemento = String(complemento.hora || '').trim();
+            if ((!horaPrincipal || horaPrincipal === '00:00') && horaComplemento && horaComplemento !== '00:00') {
+                saida.hora = horaComplemento;
+                if (complemento.timestamp) saida.timestamp = complemento.timestamp;
+            }
             saida._dataDerivada = false;
             saida._consolidado = true;
             return saida;
