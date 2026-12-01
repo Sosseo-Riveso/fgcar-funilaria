@@ -573,6 +573,17 @@
 > Pendente de publicação: `git push` deste HTML e `wrangler deploy` do worker `sosseo-crm`
 > (o backend roda fora deste repositório).
 
+#### Publicação e achado de segurança (01/12/2026)
+- Publicado: painel em produção (`/painel-leads` 200, `/painel-leads.html` 301) e worker
+  `sosseo-crm` (versão `4c0399af-7124-43b4-8265-35b29a2ba118`).
+- **Achado durante a verificação:** o worker servia `assets.directory = "."` **sem filtro**, expondo
+  `/.git/HEAD`, `/.git/config`, `/worker.js`, `/wrangler.json` e `/README.md` com HTTP 200.
+- **Correção:** `run_worker_first: true` no `wrangler.json` + guarda de arquivos internos no topo do
+  `fetch` do worker (+ `.assetsignore` documentando a lista) + `.gitignore` para o cache `.wrangler/`.
+  Verificado em produção: painel (`/`, `/app.js`, `/style.css`, `/favicon.png`) e `/api/fgcar-leads`
+  seguem **200**; `.git/*`, `worker.js`, `wrangler.json`, `README.md`, `.gitignore` e `functions/*`
+  passaram a responder **404**.
+
 ---
 
 ## 3. Pendências
