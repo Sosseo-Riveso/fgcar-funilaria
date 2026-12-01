@@ -2,7 +2,7 @@
 
 > Registro cronológico de implementações, decisões e pendências do projeto.
 > **Atualize este arquivo ao final de cada entrega relevante.**
-> Última atualização: **27/11/2026**.
+> Última atualização: **01/12/2026**.
 
 ---
 
@@ -518,6 +518,58 @@
 | `analytics_test.mjs` | **607/607** verificações, 52 páginas, 0 falhas |
 | `sitemap.xml` | 47 URLs, 0 com `.html`, 0 duplicatas (`generate_sitemap.py --write`) |
 | Balanceamento de tags (`div/section/main/details/article`) | **0 páginas desbalanceadas** |
+
+---
+
+### Fase 18 — Correção de data/hora e duplicidade de leads no painel (01/12/2026)
+
+> **Diagnóstico:** os registros #19 a #24 do `/painel-leads` são **pares do mesmo cliente**
+> (Douglas, Giovanni, José Fernando): uma linha vem do Google Sheets com data/hora e a outra é a
+> cópia do Cloudflare KV, que **não gravava `data`/`hora`** — só `timestamp`. O painel caía no
+> fallback `data || 'Hoje'` + `hora || 'Recente'`, exibindo **"Hoje às Recente"** nas linhas ímpares/pares
+> alternadas. As duas cópias nunca eram deduplicadas porque a assinatura usada era
+> `telefone_data_hora` e a cópia do KV chegava sem data/hora.
+
+#### Backend (worker `sosseo-crm`, endpoint `/api/fgcar-leads`)
+- **Gravação padronizada:** todo lead novo passa a gravar `data` (`dd/mm/aaaa`), `hora` (`HH:MM`),
+  `timestamp` (epoch ms), `createdAt` e `updatedAt` no fuso `America/Sao_Paulo`, além de `tipo`,
+  `origem`, `status` (`novo`) e `arquivado` (`false`). Antes o registro salvo não tinha data/hora nem canal.
+- **Backfill sem reescrever o KV:** `normalizarLeadFgcar()` deriva `data`/`hora`/`createdAt` na **leitura**
+  para todos os registros antigos (Douglas 24/11 19:55, Giovanni 01/12 16:46, José 01/12 17:11).
+- **Idempotência:** reenvio do mesmo formulário (mesmo `id`) atualiza o registro existente em vez de
+  criar cópia, preservando a data/hora original.
+- **Edição de status/arquivamento (`PUT`/`PATCH` e `action`: `status_update`, `update_lead`, `arquivar`,
+  `desarquivar`):** só campos da whitelist são alterados; `id`, `data`, `hora`, `timestamp` e `createdAt`
+  são intocáveis e devolvidos em `camposProtegidosIgnorados`.
+- **Fim da criação acidental de leads:** qualquer `action` desconhecida passa a responder **400**; antes caía
+  no bloco de gravação e criava um registro novo (a causa das cópias sem data/hora). `PATCH` deixou de
+  cair no fallback de assets.
+
+#### Frontend (`painel-leads.html`)
+- Normalizador único (`formatarDataHoraLead`, `horaDoValorLead`, `dataHoraDoLead`, `normalizarLead`) que
+  entende **pt-BR, ISO, epoch e as células de hora ancoradas em `1899-12-30`** da planilha — sem
+  `"Hoje"`/`"Recente"` em nenhum caminho.
+- `consolidarLeads()` junta as duas fontes do mesmo cliente no mesmo dia e remove duplicatas por `id`
+  e por assinatura, completando o canal/origem que só a planilha tinha.
+- `parseDateToTimestamp` passou a entender ISO (antes devolvia `Date.now()` e quebrava ordenação e filtro mensal).
+- Nova coluna **Status** na tabela e, no modal de detalhes, seleção de status, observação e botão
+  **Arquivar/Restaurar** — enviados por `PATCH` para o KV, preservando explicitamente `data`, `hora`,
+  `timestamp` e `createdAt`.
+- `renderLeadsTable([])` deixou de cair em `getLeads()` (limpava a tela e recarregava tudo).
+
+#### Validação
+| Verificação | Resultado |
+|---|---|
+| `worker_fgcar_test.mjs` (worker real + KV em memória) | **27/27** — data/hora no GET, POST completo, PATCH/arquivamento sem alterar datas, ação desconhecida em 400 |
+| `painel_fgcar_test.js` (payloads reais #19–#24) | **14/14** — zero "Hoje/Recente", 3 pares consolidados, Tamara mantém os 2 contatos |
+| `painel_integracao_test.js` (painel + worker) | **10/10** — 5 clientes, 5 linhas, sem duplicata |
+| `seo_checker.py . --strict` | 100/100, 0 problemas, 0 avisos |
+| `geo_checker.py . --strict` | 100%, 0 problemas, 0 avisos |
+| `validar_ontologia.py . --strict` | 100/100, 0 problemas, 0 avisos |
+| `analytics_test.mjs` | 607/607, 52 páginas, 0 falhas |
+
+> Pendente de publicação: `git push` deste HTML e `wrangler deploy` do worker `sosseo-crm`
+> (o backend roda fora deste repositório).
 
 ---
 

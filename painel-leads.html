@@ -621,6 +621,7 @@
                         <th>WhatsApp / Celular</th>
                         <th>Página de Origem</th>
                         <th>Canal de Ação</th>
+                        <th>Status</th>
                         <th style="text-align: right;">Ações</th>
                     </tr>
                 </thead>
@@ -730,6 +731,22 @@
         const CLOUD_API_URL = 'https://sosseo-crm.sosseosites.workers.dev/api/fgcar-leads';
         const DEFAULT_WEBHOOK = 'https://script.google.com/macros/s/AKfycbw_GPpVjP3810KNsqvgAY1pG3jYb9jh6nUcIZ8eDatWZ6pnTLG3TAXSKvYCVZHO1UtXQQ/exec';
         const RETENTION_DAYS = 365; // Retenção máxima de 1 ano (conforme LGPD e regra solicitada)
+
+        // Status do atendimento (mesma lista aceita pelo backend em /api/fgcar-leads)
+        const STATUS_LABELS = {
+            novo: 'Novo',
+            contato: 'Em contato',
+            convertido: 'Convertido',
+            descartado: 'Descartado',
+            arquivado: 'Arquivado'
+        };
+        const STATUS_CORES = {
+            novo: '#38bdf8',
+            contato: '#fbbf24',
+            convertido: '#22c55e',
+            descartado: '#f87171',
+            arquivado: '#94a3b8'
+        };
 
         function getLeadSignature(l) {
             if (!l) return '';
@@ -889,39 +906,13 @@
             }
 
             const delSet = getDeletedSignatures();
-            let localLeads = getLeads().filter(l => !isLeadDeleted(l, delSet));
-            const existingKeys = new Set(localLeads.map(l => getLeadSignature(l)));
+            const locais = getLeads();
 
-            remoteCandidates.forEach(remoteLead => {
-                if (!remoteLead) return;
-                let formattedDate = remoteLead.data;
-                if (typeof formattedDate === 'string' && formattedDate.includes('T')) {
-                    try {
-                        const d = new Date(formattedDate);
-                        formattedDate = d.toLocaleDateString('pt-BR');
-                    } catch (e) {}
-                }
-                let formattedHora = remoteLead.hora;
-                if (typeof formattedHora === 'string' && formattedHora.includes('T')) {
-                    try {
-                        const d = new Date(formattedHora);
-                        formattedHora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-                    } catch (e) {}
-                }
-                remoteLead.data = formattedDate || 'Hoje';
-                remoteLead.hora = formattedHora || 'Recente';
-                if (!remoteLead.id) {
-                    remoteLead.id = 'fg_' + parseDateToTimestamp(remoteLead.data, remoteLead.hora) + '_' + String(remoteLead.telefone || '').replace(/\D/g, '');
-                }
-
-                if (isLeadDeleted(remoteLead, delSet)) return;
-
-                const key = getLeadSignature(remoteLead);
-                if (key && !existingKeys.has(key)) {
-                    localLeads.push(remoteLead);
-                    existingKeys.add(key);
-                }
-            });
+            // Normaliza KV + planilha + cópias antigas do navegador e consolida as
+            // duplicatas do mesmo cliente/dia (uma copia sem data/hora + uma linha
+            // da planilha com data/hora viravam duas linhas no painel).
+            let localLeads = consolidarLeads(remoteCandidates.concat(locais))
+                .filter(l => !isLeadDeleted(l, delSet));
 
             localLeads.sort((a, b) => {
                 const tsA = Number(a.timestamp) || parseDateToTimestamp(a.data, a.hora);
@@ -956,24 +947,255 @@
             });
         }
 
+        // =====================================================================
+        // DATA/HORA — leitura tolerante a todos os formatos já gravados
+        // ---------------------------------------------------------------------
+        // O KV antigo gravava só `timestamp` (sem data/hora) e a planilha devolve
+        // as células como ISO (inclusive a coluna Hora, ancorada em 1899-12-30).
+        // O painel antigo caía em "Hoje" + "Recente". Estas funções normalizam
+        // qualquer formato para o padrão visual: dd/mm/aaaa + HH:MM.
+        // =====================================================================
+        const FUSO_BR = 'America/Sao_Paulo';
+
+        function doisDigitos(valor) {
+            return String(valor).padStart(2, '0');
+        }
+
+        /** Formata um Date para { data, hora, timestamp } no fuso de Brasília. */
+        function formatarDataHoraObjeto(data) {
+            if (!data || isNaN(data.getTime())) return null;
+            const partes = new Intl.DateTimeFormat('pt-BR', {
+                timeZone: FUSO_BR,
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', hour12: false
+            }).formatToParts(data);
+            const mapa = {};
+            partes.forEach(p => { mapa[p.type] = p.value; });
+            return {
+                data: `${mapa.day}/${mapa.month}/${mapa.year}`,
+                hora: `${mapa.hour}:${mapa.minute}`,
+                timestamp: data.getTime()
+            };
+        }
+
+        /**
+         * Converte qualquer entrada (epoch ms/segundos, ISO, "dd/mm/aaaa" ou
+         * "dd/mm/aaaa HH:MM") em { data, hora, timestamp }. Devolve null quando
+         * não há data reconhecível.
+         */
+        function formatarDataHoraLead(valor) {
+            if (valor === null || valor === undefined || valor === '') return null;
+            const texto = String(valor).trim();
+            if (!texto) return null;
+
+            // epoch em segundos ou milissegundos
+            if (/^\d{10,}$/.test(texto)) {
+                const numero = Number(texto);
+                const ms = numero < 100000000000 ? numero * 1000 : numero;
+                return formatarDataHoraObjeto(new Date(ms));
+            }
+
+            // dd/mm/aaaa [HH:MM]
+            const br = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[ T](\d{2}):(\d{2}))?/);
+            if (br) {
+                const hora = br[4] ? Number(br[4]) : 12;
+                const minuto = br[5] ? Number(br[5]) : 0;
+                const data = new Date(Number(br[3]), Number(br[2]) - 1, Number(br[1]), hora, minuto);
+                if (isNaN(data.getTime())) return null;
+                return {
+                    data: `${br[1]}/${br[2]}/${br[3]}`,
+                    hora: br[4] ? `${br[4]}:${br[5]}` : '00:00',
+                    timestamp: data.getTime()
+                };
+            }
+
+            // ISO completo, "YYYY-MM-DD" e demais formatos aceitos pelo Date
+            const data = new Date(texto);
+            if (isNaN(data.getTime())) return null;
+            return formatarDataHoraObjeto(data);
+        }
+
+        /**
+         * Extrai apenas HH:MM de "14:34", ISO ("1899-12-30T17:11:28.000Z") ou epoch.
+         * Células de hora da planilha vêm ancoradas em 1899-12-30 e são lidas no
+         * fuso de Brasília para voltar ao horário digitado.
+         */
+        function horaDoValorLead(valor) {
+            if (valor === null || valor === undefined || valor === '') return '';
+            const texto = String(valor).trim();
+            if (!texto) return '';
+            const curto = texto.match(/^(\d{1,2}):(\d{2})/);
+            if (curto) return `${doisDigitos(curto[1])}:${curto[2]}`;
+            const iso = texto.match(/T(\d{2}):(\d{2})/);
+            if (iso) {
+                const data = new Date(texto);
+                if (!isNaN(data.getTime())) {
+                    const hora = formatarDataHoraObjeto(data);
+                    if (hora) return hora.hora;
+                }
+                return `${iso[1]}:${iso[2]}`;
+            }
+            return '';
+        }
+
+
+        /**
+         * Resolve data + hora + timestamp de um lead, cobrindo:
+         *  1. data já em dd/mm/aaaa (registros do site e cópias antigas do painel);
+         *  2. createdAt / criadoEm / dataHora / timestamp (KV atual);
+         *  3. data em ISO (planilha e payloads antigos).
+         * Nunca devolve "Hoje"/"Recente".
+         */
+        function dataHoraDoLead(lead) {
+            if (!lead || typeof lead !== 'object') return { data: '', hora: '', timestamp: 0 };
+            const dataBruta = String(lead.data || '').trim();
+            const horaBruta = String(lead.hora || '').trim();
+
+            if (/^\d{2}\/\d{2}\/\d{4}$/.test(dataBruta)) {
+                const hora = horaDoValorLead(horaBruta) || '00:00';
+                const combinado = formatarDataHoraLead(`${dataBruta} ${hora}`);
+                return { data: dataBruta, hora: hora, timestamp: combinado ? combinado.timestamp : 0 };
+            }
+
+            const direto = formatarDataHoraLead(lead.createdAt)
+                || formatarDataHoraLead(lead.criadoEm)
+                || formatarDataHoraLead(lead.dataHora)
+                || formatarDataHoraLead(lead.timestamp)
+                || formatarDataHoraLead(dataBruta);
+            if (direto) {
+                const hora = horaDoValorLead(horaBruta) || direto.hora;
+                return { data: direto.data, hora: hora, timestamp: direto.timestamp };
+            }
+
+            const hora = horaDoValorLead(horaBruta);
+            if (hora) {
+                const hoje = formatarDataHoraObjeto(new Date());
+                return { data: hoje.data, hora: hora, timestamp: hoje.timestamp };
+            }
+            return { data: '', hora: '', timestamp: 0 };
+        }
+
+        function telefoneDigitosLead(lead) {
+            return String((lead && (lead.telefone || lead.whatsapp || lead.phone)) || '').replace(/\D/g, '');
+        }
+
+        /** Diz se o registro já trazia data/hora próprias (e não reconstruídas). */
+        function leadTinhaDataPropria(lead) {
+            const data = String((lead && lead.data) || '').trim();
+            const dataOk = /^\d{2}\/\d{2}\/\d{4}$/.test(data) || /^\d{4}-\d{2}-\d{2}/.test(data);
+            const hora = String((lead && lead.hora) || '').trim();
+            return dataOk && !!horaDoValorLead(hora) && hora !== 'Recente';
+        }
+
+        /** Normaliza um lead (vindo do KV, da planilha ou do localStorage). */
+        function normalizarLead(item) {
+            if (!item || typeof item !== 'object') return null;
+            const lead = Object.assign({}, item);
+            const tinhaData = leadTinhaDataPropria(lead);
+            const dh = dataHoraDoLead(lead);
+
+            // linha vazia da planilha (sem data/hora e sem nome) não é lead
+            if (!dh.timestamp && !dh.data && !String(lead.nome || '').trim()) return null;
+
+            // nunca mantém "Hoje"/"Recente": sem data resolvida, o campo fica vazio
+            lead.data = dh.data || '';
+            lead.hora = dh.hora || '';
+            if (dh.timestamp) lead.timestamp = dh.timestamp;
+            if (!lead.createdAt && dh.timestamp) lead.createdAt = new Date(dh.timestamp).toISOString();
+            if (!lead.id) lead.id = 'fg_' + (dh.timestamp || Date.now()) + '_' + telefoneDigitosLead(lead);
+
+            // não define padrão aqui: o campo vazio permite a mesclagem trazer o
+            // canal registrado na planilha; a renderização já cai em "WhatsApp".
+            lead.tipo = String(lead.tipo || '').trim();
+            lead.origem = String(lead.origem || '').trim();
+            lead.status = String(lead.status || 'novo').toLowerCase().trim() || 'novo';
+            lead.arquivado = lead.arquivado === true;
+            // usado só para consolidar duplicatas; não é exibido
+            lead._dataDerivada = !tinhaData;
+            return lead;
+        }
+
+        function chaveDiaLead(lead) {
+            const telefone = telefoneDigitosLead(lead);
+            if (!telefone || !lead.data) return '';
+            return `${telefone}|${lead.data}`;
+        }
+
+        /**
+         * Mescla a cópia sem data/hora (KV antigo) com a linha da planilha do
+         * mesmo cliente no mesmo dia. Os campos de tempo do registro principal
+         * (timestamp canônico) são preservados; o restante é completado.
+         */
+        function mesclarLeads(principal, complemento) {
+            const saida = Object.assign({}, principal);
+            ['nome', 'telefone', 'pagina', 'origem', 'tipo', 'email', 'veiculo', 'bairro', 'servico', 'relato', 'observacao'].forEach(campo => {
+                const atual = String(saida[campo] || '').trim();
+                const novo = String(complemento[campo] || '').trim();
+                if (!atual && novo) saida[campo] = complemento[campo];
+            });
+            saida._dataDerivada = false;
+            saida._consolidado = true;
+            return saida;
+        }
+
+        /**
+         * Consolida a lista final:
+         *  - uma linha da planilha não gera segunda linha quando o mesmo cliente
+         *    já existe no KV no mesmo dia (era a origem dos registros duplicados);
+         *  - remove duplicatas exatas por id e por assinatura.
+         */
+        function consolidarLeads(itens) {
+            const lista = (Array.isArray(itens) ? itens : []).map(normalizarLead).filter(Boolean);
+            const derivados = lista.filter(l => l._dataDerivada);
+            const completos = lista.filter(l => !l._dataDerivada);
+            const absorvidos = new Set();
+
+            // 1. par sem data/hora (KV antigo) + linha da planilha do mesmo dia
+            completos.forEach(completo => {
+                const chave = chaveDiaLead(completo);
+                if (!chave) return;
+                const alvo = derivados.find(d => !absorvidos.has(d) && !d._consolidado && chaveDiaLead(d) === chave);
+                if (!alvo) return;
+                absorvidos.add(completo);
+                Object.assign(alvo, mesclarLeads(alvo, completo));
+            });
+
+            // 2. mesma pessoa/data/hora nas duas fontes: mantém uma linha e
+            //    completa os campos que só a planilha tem (canal, origem...)
+            const resultado = [];
+            const porId = new Map();
+            const porAssinatura = new Map();
+            lista.forEach(lead => {
+                if (absorvidos.has(lead)) return;
+                const chaveId = lead.id ? String(lead.id) : '';
+                const assinatura = getLeadSignature(lead) || '';
+                const indiceDuplicado = (chaveId && porId.has(chaveId))
+                    ? porId.get(chaveId)
+                    : (assinatura && porAssinatura.has(assinatura) ? porAssinatura.get(assinatura) : -1);
+                if (indiceDuplicado >= 0) {
+                    Object.assign(resultado[indiceDuplicado], mesclarLeads(resultado[indiceDuplicado], lead));
+                    return;
+                }
+                resultado.push(lead);
+                const indice = resultado.length - 1;
+                if (chaveId) porId.set(chaveId, indice);
+                if (assinatura) porAssinatura.set(assinatura, indice);
+            });
+            return resultado;
+        }
+
+        /** Compatibilidade: converte data/hora (pt-BR ou ISO) em timestamp. */
         function parseDateToTimestamp(dateStr, timeStr) {
             if (!dateStr) return Date.now();
-            try {
-                const parts = dateStr.split('/');
-                if (parts.length === 3) {
-                    const day = parseInt(parts[0], 10);
-                    const month = parseInt(parts[1], 10) - 1;
-                    const year = parseInt(parts[2], 10);
-                    let hour = 12, min = 0;
-                    if (timeStr && timeStr.includes(':')) {
-                        const tParts = timeStr.split(':');
-                        hour = parseInt(tParts[0], 10) || 12;
-                        min = parseInt(tParts[1], 10) || 0;
-                    }
-                    return new Date(year, month, day, hour, min).getTime();
-                }
-            } catch (e) {}
-            return Date.now();
+            const direto = formatarDataHoraLead(dateStr);
+            if (!direto) return Date.now();
+            const hora = horaDoValorLead(timeStr);
+            // quando a data já traz a hora embutida, ela manda
+            if (hora && !/\d{2}:\d{2}/.test(String(dateStr))) {
+                const combinado = formatarDataHoraLead(`${direto.data} ${hora}`);
+                return combinado ? combinado.timestamp : direto.timestamp;
+            }
+            return direto.timestamp;
         }
 
         // 6. Leitura e Persistência dos Leads (com expurgo automático)
@@ -994,7 +1216,7 @@
 
         // 7. Renderização da Tabela & Métricas
         function renderLeadsTable(leadsToRender) {
-            const leads = leadsToRender || getLeads();
+            const leads = Array.isArray(leadsToRender) ? leadsToRender : getLeads();
             const tbody = document.getElementById('leadsTableBody');
             tbody.innerHTML = '';
 
@@ -1017,7 +1239,7 @@
 
             if (allLeads.length > 0) {
                 document.getElementById('lastLeadTime').innerText = allLeads[0].hora || '--:--';
-                document.getElementById('lastLeadDate').innerText = allLeads[0].data || 'Recente';
+                document.getElementById('lastLeadDate').innerText = allLeads[0].data || '—';
 
                 // Página mais frequente
                 const pageCounts = {};
@@ -1043,7 +1265,7 @@
             if (leads.length === 0) {
                 tbody.innerHTML = `
                 <tr>
-                    <td colspan="7">
+                    <td colspan="8">
                         <div class="empty-leads-box">
                             <span>📭</span>
                             <h3>Nenhuma oportunidade registrada no momento</h3>
@@ -1056,13 +1278,19 @@
 
             leads.forEach((lead, index) => {
                 const tr = document.createElement('tr');
+                if (lead.arquivado) tr.style.opacity = '0.55';
                 const rawTel = (lead.telefone || '').replace(/\D/g, '');
                 const waLink = rawTel ? `https://wa.me/55${rawTel}?text=${encodeURIComponent('Olá ' + lead.nome + '! Tudo bem? Recebemos seu contato pelo site da FG Car.')}` : '#';
+                const dataLead = lead.data || '—';
+                const horaLead = lead.hora || '—';
+                const statusLead = String(lead.status || 'novo').toLowerCase();
+                const statusLabel = STATUS_LABELS[statusLead] || 'Novo';
+                const statusCor = STATUS_CORES[statusLead] || '#38bdf8';
 
                 tr.innerHTML = `
                     <td style="color: #64748b; font-weight: 700;">#${leads.length - index}</td>
-                    <td><strong>${lead.data}</strong> <span style="color: #94a3b8; font-size: 12px; margin-left: 4px;">às ${lead.hora}</span></td>
-                    <td style="font-weight: 700; color: #ffffff;">👤 ${lead.nome}</td>
+                    <td><strong>${dataLead}</strong> <span style="color: #94a3b8; font-size: 12px; margin-left: 4px;">às ${horaLead}</span></td>
+                    <td style="font-weight: 700; color: #ffffff;">👤 ${lead.nome}${lead.arquivado ? ' <span style="font-size:11px;color:#fbbf24;">🗄️ arquivado</span>' : ''}</td>
                     <td>
                         <strong style="color: #38bdf8; font-size: 15px;">${lead.telefone}</strong>
                     </td>
@@ -1071,6 +1299,9 @@
                     </td>
                     <td>
                         <span class="lead-badge-type">${lead.tipo || 'WhatsApp'}</span>
+                    </td>
+                    <td>
+                        <span style="display:inline-block;background:${statusCor}22;color:${statusCor};border:1px solid ${statusCor}55;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">${statusLabel}</span>
                     </td>
                     <td style="text-align: right; white-space: nowrap;">
                         <button class="btn-action" style="padding: 6px 10px; font-size: 12px; margin-right: 4px;" onclick="viewLeadDetail('${lead.id}')" title="Ver detalhes completos">
@@ -1109,14 +1340,22 @@
         }
 
         // 9. Modal de Detalhes do Lead
+        let leadEmDetalhe = null;
+
         function viewLeadDetail(id) {
             const allLeads = getLeads();
-            const lead = allLeads.find(l => l.id === id);
+            const lead = allLeads.find(l => String(l.id) === String(id));
             if (!lead) return;
+            leadEmDetalhe = lead;
 
             const container = document.getElementById('leadDetailContent');
             const rawTel = (lead.telefone || '').replace(/\D/g, '');
             const waLink = rawTel ? `https://wa.me/55${rawTel}?text=${encodeURIComponent('Olá ' + lead.nome + '! Tudo bem? Recebemos seu contato pelo site da FG Car.')}` : '#';
+
+            const statusAtual = String(lead.status || 'novo').toLowerCase();
+            const opcoesStatus = ['novo', 'contato', 'convertido', 'descartado']
+                .map(valor => `<option value="${valor}"${valor === statusAtual ? ' selected' : ''}>${STATUS_LABELS[valor]}</option>`)
+                .join('');
 
             container.innerHTML = `
                 <div class="lead-detail-item">
@@ -1140,14 +1379,32 @@
                     <span class="lead-detail-val" style="font-size:12px;color:#94a3b8;">${lead.origem || 'FG Car Funilaria e Pintura'}</span>
                 </div>
                 <div class="lead-detail-item full">
-                    <span class="lead-detail-label">Data e Hora do Registro</span>
-                    <span class="lead-detail-val">${lead.data} às ${lead.hora}</span>
+                    <span class="lead-detail-label">Data e Hora do Registro (não editável)</span>
+                    <span class="lead-detail-val"><strong>${lead.data || '—'}</strong> às <strong>${lead.hora || '—'}</strong>
+                        <span style="display:block;font-size:11px;color:#64748b;margin-top:3px;">Registro canônico: ${lead.createdAt ? new Date(lead.createdAt).toLocaleString('pt-BR') : (lead.timestamp ? new Date(Number(lead.timestamp)).toLocaleString('pt-BR') : 'não informado')}</span>
+                    </span>
+                </div>
+                <div class="lead-detail-item">
+                    <span class="lead-detail-label">Status do Atendimento</span>
+                    <select id="leadStatusSelect" style="width:100%;background:var(--bg-input);border:1px solid #334155;color:#ffffff;padding:8px 10px;border-radius:8px;font-size:13px;outline:none;">
+                        ${opcoesStatus}
+                    </select>
+                </div>
+                <div class="lead-detail-item">
+                    <span class="lead-detail-label">Arquivamento</span>
+                    <span class="lead-detail-val">${lead.arquivado ? '🗄️ Arquivado' : 'Ativo no painel'}</span>
+                </div>
+                <div class="lead-detail-item full">
+                    <span class="lead-detail-label">Observação do Atendimento</span>
+                    <textarea id="leadObservacaoInput" rows="2" style="width:100%;background:var(--bg-input);border:1px solid #334155;color:#ffffff;padding:8px 10px;border-radius:8px;font-size:13px;outline:none;resize:vertical;" placeholder="Ex.: cliente enviou fotos, aguardando orçamento...">${lead.observacao || ''}</textarea>
                 </div>
             `;
 
             const detailActions = document.getElementById('leadDetailActions');
             if (detailActions) {
                 detailActions.innerHTML = `
+                    <button class="btn-action btn-green" onclick="salvarAlteracoesLead()" title="Salva status e observação sem alterar a data e a hora do lead">💾 Salvar status</button>
+                    <button class="btn-action" onclick="alternarArquivamentoLead()" title="Arquiva ou restaura o lead mantendo a data original">${lead.arquivado ? '♻️ Restaurar' : '🗄️ Arquivar'}</button>
                     <a href="${waLink}" target="_blank" rel="noopener" class="btn-whatsapp-lead" style="display:inline-flex;align-items:center;padding:8px 16px;border-radius:8px;">
                         💬 Abrir no WhatsApp
                     </a>
@@ -1156,6 +1413,82 @@
             }
 
             document.getElementById('detailModal').classList.add('active');
+        }
+
+        /**
+         * Envia status/observação/arquivamento para o backend.
+         * O endpoint só altera campos editáveis: data, hora, timestamp e createdAt
+         * continuam intactos.
+         */
+        async function atualizarLeadNoServidor(payload) {
+            const syncStatus = document.getElementById('cloudSyncStatus');
+            if (syncStatus) syncStatus.innerHTML = '<span style="color:#38bdf8;">🔄 Salvando alteração...</span>';
+
+            let dados = null;
+            try {
+                const res = await fetch(CLOUD_API_URL, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                dados = await res.json().catch(() => ({}));
+                if (!res.ok || !dados || dados.ok === false) {
+                    throw new Error((dados && (dados.error || dados.erro)) || 'falha ao atualizar o lead');
+                }
+            } catch (err) {
+                if (syncStatus) syncStatus.innerHTML = '<span style="color:#ef4444;">🔴 Não foi possível salvar na nuvem</span>';
+                alert('Não foi possível salvar a alteração: ' + err.message);
+                return false;
+            }
+
+            // aplica localmente SOMENTE os campos de atendimento
+            const agora = new Date().toISOString();
+            const leads = getLeads().map(l => {
+                if (String(l.id) !== String(payload.id)) return l;
+                const atualizado = Object.assign({}, l, { updatedAt: agora });
+                if (dados.lead) {
+                    atualizado.status = dados.lead.status || atualizado.status;
+                    atualizado.arquivado = dados.lead.arquivado === true;
+                    atualizado.statusEm = dados.lead.statusEm || atualizado.statusEm || null;
+                    atualizado.arquivadoEm = dados.lead.arquivadoEm || null;
+                    atualizado.observacao = typeof dados.lead.observacao === 'string' ? dados.lead.observacao : atualizado.observacao;
+                }
+                // data/hora originais preservadas de forma explícita
+                atualizado.data = l.data;
+                atualizado.hora = l.hora;
+                atualizado.timestamp = l.timestamp;
+                if (l.createdAt) atualizado.createdAt = l.createdAt;
+                return atualizado;
+            });
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(leads));
+            renderLeadsTable(leads);
+
+            const atual = leads.find(l => String(l.id) === String(payload.id));
+            if (atual) {
+                leadEmDetalhe = atual;
+                viewLeadDetail(atual.id);
+            }
+            if (syncStatus) syncStatus.innerHTML = '<span style="color:#22c55e;">🟢 Alteração salva na nuvem</span>';
+            return true;
+        }
+
+        async function salvarAlteracoesLead() {
+            if (!leadEmDetalhe) return;
+            const selectStatus = document.getElementById('leadStatusSelect');
+            const campoObservacao = document.getElementById('leadObservacaoInput');
+            const payload = { action: 'update_lead', id: leadEmDetalhe.id };
+            if (selectStatus) payload.status = selectStatus.value;
+            if (campoObservacao) payload.observacao = campoObservacao.value.trim();
+            await atualizarLeadNoServidor(payload);
+        }
+
+        async function alternarArquivamentoLead() {
+            if (!leadEmDetalhe) return;
+            const arquivar = !leadEmDetalhe.arquivado;
+            await atualizarLeadNoServidor({
+                action: arquivar ? 'arquivar' : 'desarquivar',
+                id: leadEmDetalhe.id
+            });
         }
 
         function closeDetailModal() {
@@ -1315,7 +1648,11 @@
                 pagina: randomPag,
                 origem: 'Demonstração Comercial',
                 tipo: 'WhatsApp Popup',
-                timestamp: Date.now()
+                timestamp: Date.now(),
+                createdAt: now.toISOString(),
+                status: 'novo',
+                arquivado: false,
+                observacao: ''
             };
 
             let leads = getLeads();
