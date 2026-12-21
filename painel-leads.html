@@ -351,7 +351,8 @@
             text-transform: uppercase;
             letter-spacing: 0.5px;
             border-bottom: 2px solid rgba(56, 189, 248, 0.3);
-            white-space: nowrap;
+            white-space: normal;
+            line-height: 1.25;
         }
 
         .leads-table td {
@@ -376,6 +377,14 @@
             align-items: center;
             justify-content: flex-end;
             gap: 6px;
+        }
+
+        .lead-actions .btn-action,
+        .lead-actions .btn-whatsapp-lead,
+        .lead-actions .btn-delete-lead {
+            white-space: nowrap;
+            padding: 6px 9px;
+            font-size: 12px;
         }
 
         .leads-table tr:hover td {
@@ -574,6 +583,33 @@
         }
 
         /* RESPONSIVIDADE DA TABELA — em telas menores a rolagem fica explícita e visível */
+        @media (max-width: 1200px) {
+            .dashboard-container {
+                padding: 26px 16px 54px 16px;
+            }
+
+            .leads-table {
+                font-size: 13px;
+            }
+
+            .leads-table th,
+            .leads-table td {
+                padding: 12px 10px;
+            }
+
+            .lead-name-cell {
+                max-width: 160px;
+            }
+
+            .lead-badge-page {
+                max-width: 150px;
+            }
+
+            .lead-badge-type {
+                max-width: 130px;
+            }
+        }
+
         @media (max-width: 1024px) {
             .dashboard-container {
                 padding: 24px 16px 48px 16px;
@@ -1001,8 +1037,14 @@
                         if (remoteCleared > localCleared) {
                             localStorage.setItem(CLEARED_AT_KEY, String(remoteCleared));
                         }
-                        if (Array.isArray(kvData.meta.deletedSignatures) && kvData.meta.deletedSignatures.length > 0) {
-                            addDeletedSignatures(kvData.meta.deletedSignatures);
+                        // O worker grava as exclusões em `meta.deletedIds`; versões antigas
+                        // usavam `deletedSignatures`. Ler os dois garante que um lead excluído
+                        // em outro navegador/sessão não volte a aparecer vindo da planilha.
+                        const removidosNaNuvem = []
+                            .concat(Array.isArray(kvData.meta.deletedIds) ? kvData.meta.deletedIds : [])
+                            .concat(Array.isArray(kvData.meta.deletedSignatures) ? kvData.meta.deletedSignatures : []);
+                        if (removidosNaNuvem.length > 0) {
+                            addDeletedSignatures(removidosNaNuvem);
                         }
                     }
                     if (kvData && Array.isArray(kvData.leads)) {
