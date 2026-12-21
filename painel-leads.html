@@ -315,7 +315,24 @@
             border: 1px solid var(--border-subtle);
             border-radius: 16px;
             overflow-x: auto;
+            max-width: 100%;
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+            scrollbar-width: thin;
+            scrollbar-color: rgba(56, 189, 248, 0.6) #0f172a;
+        }
+
+        .table-wrap::-webkit-scrollbar {
+            height: 10px;
+        }
+
+        .table-wrap::-webkit-scrollbar-track {
+            background: #0f172a;
+            border-radius: 0 0 16px 16px;
+        }
+
+        .table-wrap::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.55);
+            border-radius: 8px;
         }
 
         .leads-table {
@@ -327,8 +344,8 @@
 
         .leads-table th {
             background: #1e293b;
-            padding: 16px 18px;
-            font-size: 13px;
+            padding: 14px 12px;
+            font-size: 12px;
             font-weight: 800;
             color: #cbd5e1;
             text-transform: uppercase;
@@ -338,10 +355,27 @@
         }
 
         .leads-table td {
-            padding: 16px 18px;
+            padding: 14px 12px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.05);
             color: #e2e8f0;
             vertical-align: middle;
+            overflow-wrap: anywhere;
+        }
+
+        /* Célula de nome: limita a largura para não empurrar a coluna de ações */
+        .lead-name-cell {
+            max-width: 200px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        /* Agrupamento dos botões de ação: quebra em 2 linhas em vez de alargar a tabela */
+        .lead-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 6px;
         }
 
         .leads-table tr:hover td {
@@ -350,6 +384,7 @@
 
         .lead-badge-page {
             display: inline-block;
+            vertical-align: middle;
             background: rgba(56, 189, 248, 0.12);
             color: #38bdf8;
             padding: 3px 10px;
@@ -357,7 +392,7 @@
             font-size: 11px;
             font-weight: 700;
             border: 1px solid rgba(56, 189, 248, 0.25);
-            max-width: 220px;
+            max-width: 180px;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -365,6 +400,7 @@
 
         .lead-badge-type {
             display: inline-block;
+            vertical-align: middle;
             background: rgba(34, 197, 94, 0.12);
             color: #4ade80;
             padding: 3px 10px;
@@ -372,6 +408,10 @@
             font-size: 11px;
             font-weight: 700;
             border: 1px solid rgba(34, 197, 94, 0.25);
+            max-width: 160px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .btn-whatsapp-lead {
@@ -493,6 +533,7 @@
         .modal-actions, .config-actions {
             display: flex;
             justify-content: flex-end;
+            flex-wrap: wrap;
             gap: 10px;
             margin-top: 24px;
         }
@@ -530,6 +571,57 @@
             font-size: 13px;
             color: #ffffff;
             word-break: break-word;
+        }
+
+        /* RESPONSIVIDADE DA TABELA — em telas menores a rolagem fica explícita e visível */
+        @media (max-width: 1024px) {
+            .dashboard-container {
+                padding: 24px 16px 48px 16px;
+            }
+
+            .leads-table {
+                min-width: 900px;
+                font-size: 13px;
+            }
+
+            .leads-table th,
+            .leads-table td {
+                padding: 12px 10px;
+            }
+
+            .lead-name-cell {
+                max-width: 160px;
+            }
+
+            .lead-badge-page {
+                max-width: 140px;
+            }
+
+            .lead-badge-type {
+                max-width: 130px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .leads-table {
+                min-width: 820px;
+                font-size: 12px;
+            }
+
+            .leads-table th {
+                font-size: 11px;
+            }
+
+            .btn-action,
+            .btn-whatsapp-lead {
+                padding: 6px 9px;
+                font-size: 12px;
+            }
+
+            .lead-badge-page,
+            .lead-badge-type {
+                max-width: 110px;
+            }
         }
     </style>
 </head>
@@ -747,6 +839,34 @@
             descartado: '#f87171',
             arquivado: '#94a3b8'
         };
+
+        // =====================================================================
+        // SANITIZAÇÃO — o endpoint de leads é público e aceita qualquer payload,
+        // então nenhum campo externo pode ser injetado como HTML no painel.
+        // =====================================================================
+        function escapeHtml(valor) {
+            return String(valor === null || valor === undefined ? '' : valor)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        /** Escapa para uso dentro de string JS em atributo HTML (ex.: onclick="f('...')"). */
+        function escapeAttrJs(valor) {
+            return escapeHtml(String(valor === null || valor === undefined ? '' : valor)
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'"));
+        }
+
+        /** Limita o texto exibido em badges/células, sem alterar o dado armazenado. */
+        function limitarTexto(valor, limite) {
+            const texto = String(valor === null || valor === undefined ? '' : valor).trim();
+            if (!texto) return '';
+            const max = limite || 80;
+            return texto.length > max ? texto.slice(0, max - 1) + '…' : texto;
+        }
 
         function getLeadSignature(l) {
             if (!l) return '';
@@ -1297,32 +1417,43 @@
                 const statusLabel = STATUS_LABELS[statusLead] || 'Novo';
                 const statusCor = STATUS_CORES[statusLead] || '#38bdf8';
 
+                // Campos vindos do payload externo nunca entram crus no HTML
+                const idJs = escapeAttrJs(lead.id);
+                const nomeTexto = limitarTexto(lead.nome, 80);
+                const paginaTexto = limitarTexto(lead.pagina || 'Home', 80);
+                const tipoTexto = limitarTexto(lead.tipo || 'WhatsApp', 40);
+                const telefoneTexto = limitarTexto(lead.telefone || '—', 40);
+                const dataTexto = escapeHtml(limitarTexto(dataLead, 20));
+                const horaTexto = escapeHtml(limitarTexto(horaLead, 10));
+
                 tr.innerHTML = `
                     <td style="color: #64748b; font-weight: 700;">#${leads.length - index}</td>
-                    <td><strong>${dataLead}</strong> <span style="color: #94a3b8; font-size: 12px; margin-left: 4px;">às ${horaLead}</span></td>
-                    <td style="font-weight: 700; color: #ffffff;">👤 ${lead.nome}${lead.arquivado ? ' <span style="font-size:11px;color:#fbbf24;">🗄️ arquivado</span>' : ''}</td>
+                    <td><strong>${dataTexto}</strong> <span style="color: #94a3b8; font-size: 12px; margin-left: 4px;">às ${horaTexto}</span></td>
+                    <td class="lead-name-cell">👤 ${escapeHtml(nomeTexto)}${lead.arquivado ? ' <span style="font-size:11px;color:#fbbf24;">🗄️ arquivado</span>' : ''}</td>
                     <td>
-                        <strong style="color: #38bdf8; font-size: 15px;">${lead.telefone}</strong>
+                        <strong style="color: #38bdf8; font-size: 15px;">${escapeHtml(telefoneTexto)}</strong>
                     </td>
                     <td>
-                        <span class="lead-badge-page" title="${lead.pagina}">${lead.pagina || 'Home'}</span>
+                        <span class="lead-badge-page" title="${escapeHtml(paginaTexto)}">${escapeHtml(paginaTexto)}</span>
                     </td>
                     <td>
-                        <span class="lead-badge-type">${lead.tipo || 'WhatsApp'}</span>
+                        <span class="lead-badge-type" title="${escapeHtml(tipoTexto)}">${escapeHtml(tipoTexto)}</span>
                     </td>
                     <td>
-                        <span style="display:inline-block;background:${statusCor}22;color:${statusCor};border:1px solid ${statusCor}55;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">${statusLabel}</span>
+                        <span style="display:inline-block;background:${statusCor}22;color:${statusCor};border:1px solid ${statusCor}55;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">${escapeHtml(statusLabel)}</span>
                     </td>
-                    <td style="text-align: right; white-space: nowrap;">
-                        <button class="btn-action" style="padding: 6px 10px; font-size: 12px; margin-right: 4px;" onclick="viewLeadDetail('${lead.id}')" title="Ver detalhes completos">
-                            🔍 Detalhes
-                        </button>
-                        <a href="${waLink}" target="_blank" rel="noopener" class="btn-whatsapp-lead" title="Abrir conversa no WhatsApp">
-                            💬 Conversar
-                        </a>
-                        <button class="btn-delete-lead" onclick="deleteLead('${lead.id}')" title="Excluir este registro">
-                            🗑️
-                        </button>
+                    <td>
+                        <div class="lead-actions">
+                            <button class="btn-action" style="padding: 6px 10px; font-size: 12px;" onclick="viewLeadDetail('${idJs}')" title="Ver detalhes completos">
+                                🔍 Detalhes
+                            </button>
+                            <a href="${waLink}" target="_blank" rel="noopener" class="btn-whatsapp-lead" title="Abrir conversa no WhatsApp">
+                                💬 Conversar
+                            </a>
+                            <button class="btn-delete-lead" onclick="deleteLead('${idJs}')" title="Excluir este registro" aria-label="Excluir este registro">
+                                🗑️
+                            </button>
+                        </div>
                     </td>
                 `;
                 tbody.appendChild(tr);
@@ -1370,28 +1501,28 @@
             container.innerHTML = `
                 <div class="lead-detail-item">
                     <span class="lead-detail-label">Nome do Contato</span>
-                    <span class="lead-detail-val" style="font-weight:700;">${lead.nome}</span>
+                    <span class="lead-detail-val" style="font-weight:700;">${escapeHtml(lead.nome || '—')}</span>
                 </div>
                 <div class="lead-detail-item">
                     <span class="lead-detail-label">WhatsApp / Telefone</span>
-                    <span class="lead-detail-val" style="color:#38bdf8;font-weight:700;">${lead.telefone}</span>
+                    <span class="lead-detail-val" style="color:#38bdf8;font-weight:700;">${escapeHtml(lead.telefone || '—')}</span>
                 </div>
                 <div class="lead-detail-item">
                     <span class="lead-detail-label">Página de Origem</span>
-                    <span class="lead-detail-val">${lead.pagina || 'Home'}</span>
+                    <span class="lead-detail-val">${escapeHtml(lead.pagina || 'Home')}</span>
                 </div>
                 <div class="lead-detail-item">
                     <span class="lead-detail-label">Canal / Tipo de Ação</span>
-                    <span class="lead-detail-val">${lead.tipo || 'WhatsApp Popup'}</span>
+                    <span class="lead-detail-val">${escapeHtml(lead.tipo || 'WhatsApp Popup')}</span>
                 </div>
                 <div class="lead-detail-item full">
                     <span class="lead-detail-label">Título da Página</span>
-                    <span class="lead-detail-val" style="font-size:12px;color:#94a3b8;">${lead.origem || 'FG Car Funilaria e Pintura'}</span>
+                    <span class="lead-detail-val" style="font-size:12px;color:#94a3b8;">${escapeHtml(lead.origem || 'FG Car Funilaria e Pintura')}</span>
                 </div>
                 <div class="lead-detail-item full">
                     <span class="lead-detail-label">Data e Hora do Registro (não editável)</span>
-                    <span class="lead-detail-val"><strong>${lead.data || '—'}</strong> às <strong>${lead.hora || '—'}</strong>
-                        <span style="display:block;font-size:11px;color:#64748b;margin-top:3px;">Registro canônico: ${lead.createdAt ? new Date(lead.createdAt).toLocaleString('pt-BR') : (lead.timestamp ? new Date(Number(lead.timestamp)).toLocaleString('pt-BR') : 'não informado')}</span>
+                    <span class="lead-detail-val"><strong>${escapeHtml(lead.data || '—')}</strong> às <strong>${escapeHtml(lead.hora || '—')}</strong>
+                        <span style="display:block;font-size:11px;color:#64748b;margin-top:3px;">Registro canônico: ${escapeHtml(lead.createdAt ? new Date(lead.createdAt).toLocaleString('pt-BR') : (lead.timestamp ? new Date(Number(lead.timestamp)).toLocaleString('pt-BR') : 'não informado'))}</span>
                     </span>
                 </div>
                 <div class="lead-detail-item">
@@ -1406,7 +1537,7 @@
                 </div>
                 <div class="lead-detail-item full">
                     <span class="lead-detail-label">Observação do Atendimento</span>
-                    <textarea id="leadObservacaoInput" rows="2" style="width:100%;background:var(--bg-input);border:1px solid #334155;color:#ffffff;padding:8px 10px;border-radius:8px;font-size:13px;outline:none;resize:vertical;" placeholder="Ex.: cliente enviou fotos, aguardando orçamento...">${lead.observacao || ''}</textarea>
+                    <textarea id="leadObservacaoInput" rows="2" style="width:100%;background:var(--bg-input);border:1px solid #334155;color:#ffffff;padding:8px 10px;border-radius:8px;font-size:13px;outline:none;resize:vertical;" placeholder="Ex.: cliente enviou fotos, aguardando orçamento...">${escapeHtml(lead.observacao || '')}</textarea>
                 </div>
             `;
 
@@ -1418,6 +1549,7 @@
                     <a href="${waLink}" target="_blank" rel="noopener" class="btn-whatsapp-lead" style="display:inline-flex;align-items:center;padding:8px 16px;border-radius:8px;">
                         💬 Abrir no WhatsApp
                     </a>
+                    <button class="btn-action btn-red" onclick="excluirLeadDoDetalhe()" title="Exclui este registro do painel, da nuvem e da planilha">🗑️ Excluir registro</button>
                     <button class="btn-action" onclick="closeDetailModal()">Fechar</button>
                 `;
             }
@@ -1506,8 +1638,8 @@
         }
 
         // 10. Excluir Lead Individual (Manual)
-        async function deleteLead(id) {
-            if (!confirm('Deseja realmente excluir este registro de lead?')) return;
+        async function deleteLead(id, confirmacaoJaFeita) {
+            if (!confirmacaoJaFeita && !confirm('Deseja realmente excluir este registro de lead?')) return;
             let leads = getLeads();
             const target = leads.find(l => String(l.id) === String(id));
             if (target) addDeletedSignatures([target]);
@@ -1521,6 +1653,16 @@
                 data: target ? target.data : '',
                 signature: target ? getLeadSignature(target) : ''
             });
+        }
+
+        // Exclusão pelo modal de detalhes (segundo caminho de exclusão, independente da tabela)
+        async function excluirLeadDoDetalhe() {
+            if (!leadEmDetalhe) return;
+            const id = leadEmDetalhe.id;
+            if (!confirm('Deseja realmente excluir este registro de lead? Ele será apagado do painel, da nuvem e da planilha.')) return;
+            closeDetailModal();
+            leadEmDetalhe = null;
+            await deleteLead(id, true);
         }
 
         // 11. Modal de Limpeza & Expurgo (Manual & 1 Ano)
