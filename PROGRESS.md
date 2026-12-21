@@ -957,6 +957,16 @@ em `origemCorsPermitida()` nos 4 workers — reflete o CORS de leitura para o pa
 (commit `b743a01`), psicanalise `a4626874…` (`f928512`), mecanica campinas `786110f1…` (`22e5c66`),
 mecanica osasco `cf3b93a6…` (`e60f9b8`). Verificação do fluxo do 🔑 (preflight + GET + POST
 bloqueado) 16/16 em `scratch/_test_keys_4.mjs`.
+
+**CORS — origens do painel geral (2026-12-21, rodada 2):** `sosseo.com.br` e `www.sosseo.com.br`
+já eram refletidos (preflight 204 + GET 200 com `ACAO`); o gap era o **preview** `sosseo.pages.dev`
+e `*.sosseo.pages.dev`, que voltavam sem `ACAO` (causa do "Bloqueio de rede/CORS" quando o painel
+geral é aberto pelo preview). `ORIGENS_LEITURA_CORS` passou a `['sosseo.com.br', 'sosseo.pages.dev']`
+nos 4 workers (o sufixo cobre `www.` e qualquer subdomínio de preview). `OPTIONS` e `GET` refletem
+qualquer uma dessas origens; `POST` de todas elas segue **403**. Deploys: portal `e82ecba2…`,
+psicanalise `4d05874a…`, mecanica campinas `f65c13df…`, mecanica osasco `26343bce…`; diagnóstico
+16 combinações (4 origens × 4 workers) em `scratch/_diag_cors_origens.mjs` — 100% com `ACAO` em
+preflight/GET e `POST 403`.
 - [ ] Avaliar `ImageObject`/`primaryImageOfPage` nos artigos (Pilar 2.4 da Skill).
 - [ ] Revisar as 26 imagens-fonte órfãs de `images/` (originais PNG/JPG dos WebP usados) — mantidas como masters.
 
