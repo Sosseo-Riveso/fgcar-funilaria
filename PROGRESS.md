@@ -948,6 +948,15 @@ Painel geral do SOSSEO (`sosseo/js/sites-sosseo.js`, commit `780476f`): as 4 ent
 de `auth: 'public'` para `auth: 'bearer'` + `tokenEnv: 'PAINEL_TOKEN'`. O token de leitura de
 cada site deve ser colado no painel geral (botão 🔑, fica no `localStorage` do navegador).
 Harness de testes: `scratch/_suite_auth.mjs` + `_test_*.mjs` + `_live_*.mjs` (pasta ignorada).
+
+**Ajuste CORS (2026-12-21):** o GET com `PAINEL_TOKEN` já respondia 200, mas o worker não enviava
+`Access-Control-Allow-Origin` para `https://sosseo.com.br`, então o navegador bloqueava a leitura
+no painel geral (o 🔑 parecia não funcionar). Adicionado `ORIGENS_LEITURA_CORS = ['sosseo.com.br']`
+em `origemCorsPermitida()` nos 4 workers — reflete o CORS de leitura para o painel geral, mas
+`origemExterna()` continua bloqueando POST desse domínio (403). Deploys: portal `645ff79f…`
+(commit `b743a01`), psicanalise `a4626874…` (`f928512`), mecanica campinas `786110f1…` (`22e5c66`),
+mecanica osasco `cf3b93a6…` (`e60f9b8`). Verificação do fluxo do 🔑 (preflight + GET + POST
+bloqueado) 16/16 em `scratch/_test_keys_4.mjs`.
 - [ ] Avaliar `ImageObject`/`primaryImageOfPage` nos artigos (Pilar 2.4 da Skill).
 - [ ] Revisar as 26 imagens-fonte órfãs de `images/` (originais PNG/JPG dos WebP usados) — mantidas como masters.
 
