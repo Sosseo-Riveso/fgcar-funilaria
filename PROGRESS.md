@@ -921,6 +921,33 @@ e o `/api/leads` (site sosseo.com.br) aceitava qualquer payload com telefone `0`
   `cambioautomaticocampinas`, `cambioautomaticoosasco`, `portalmoldeinjecao`,
   `psicanalisealmaeluz`, `mecanicacampinas`, `mecanicaosasco` sem honeypot/validação de
   telefone/rate limit no POST público.
+
+### 2026-12-21 — Blindagem dos 4 sites sem auth nas ações destrutivas
+
+Modelo copiado de `cambioautomaticocampinas`: `POST /api/auth` valida a senha no Worker
+(secrets `ADMIN_PASSWORD` com lista separada por vírgulas, `OFICINA_PASSWORD`, `AUTH_SECRET`,
+`PAINEL_TOKEN`), emite token HMAC de 12h; `GET` e ações de gestão exigem `Authorization: Bearer`;
+ações destrutivas restritas ao perfil `admin`.
+
+| Site | Worker | Repo commit | Secrets | Testes produção |
+|---|---|---|---|---|
+| `portalmoldeinjecao` | `portal-molde-injecao` | `65398b9` | 4 secrets via `wrangler secret bulk` | 12/12 |
+| `psicanalisealmaeluz` | `psicanalise-alma-e-luz` | `eec6e4d` | 4 secrets | 13/13 |
+| `mecanicacampinas` | `mecanica-campinas` | `fe2d38a` | 4 secrets | 12/12 |
+| `mecanicaosasco` | `mecanica-osasco` | `32d1be8` | 4 secrets | 12/12 |
+
+Por site foram aplicados: validação de `Origin`/`Referer` oficiais (403), honeypot `website`
+(200 `ignored` sem gravar), nome ≥ 2 e telefone DDD + 8/9 dígitos (400 para vazio/`0`), payload
+> 16 KB (413, medindo o corpo real), rate limit 5/10 min por IP no KV (429), CORS restrito à
+origem oficial e `textoCurto` em todos os campos. No frontend: campo oculto `website` no modal
+(de cada site) e validação de telefone no cliente; painéis de leads passaram a autenticar via
+`/api/auth` e enviar Bearer nas chamadas; a troca de senha local foi substituída por aviso de
+que a senha vive nos Secrets do Cloudflare.
+
+Painel geral do SOSSEO (`sosseo/js/sites-sosseo.js`, commit `780476f`): as 4 entradas passaram
+de `auth: 'public'` para `auth: 'bearer'` + `tokenEnv: 'PAINEL_TOKEN'`. O token de leitura de
+cada site deve ser colado no painel geral (botão 🔑, fica no `localStorage` do navegador).
+Harness de testes: `scratch/_suite_auth.mjs` + `_test_*.mjs` + `_live_*.mjs` (pasta ignorada).
 - [ ] Avaliar `ImageObject`/`primaryImageOfPage` nos artigos (Pilar 2.4 da Skill).
 - [ ] Revisar as 26 imagens-fonte órfãs de `images/` (originais PNG/JPG dos WebP usados) — mantidas como masters.
 
