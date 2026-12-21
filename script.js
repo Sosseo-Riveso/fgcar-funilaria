@@ -262,6 +262,10 @@ function initLeadGateSystem() {
                         <label for="fgLeadTelefone">Seu WhatsApp com DDD:</label>
                         <input type="tel" id="fgLeadTelefone" placeholder="(11) 99999-9999" required maxlength="22" autocomplete="tel">
                     </div>
+                    <div class="lead-form-hp" aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;">
+                        <label for="fgLeadWebsite">Não preencha este campo</label>
+                        <input type="text" id="fgLeadWebsite" name="website" tabindex="-1" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true">
+                    </div>
                     <button type="submit" class="btn btn-primary lead-modal-submit" id="fgLeadSubmitBtn">
                         <span>⚡ Continuar para o WhatsApp ➔</span>
                     </button>
@@ -351,10 +355,24 @@ function initLeadGateSystem() {
     if (leadForm) {
         leadForm.addEventListener('submit', (e) => {
             e.preventDefault();
+            const honeypot = document.getElementById('fgLeadWebsite');
             const nome = document.getElementById('fgLeadNome').value.trim();
             const telefone = document.getElementById('fgLeadTelefone').value.trim();
 
-            if (!nome || !telefone) return;
+            // Honeypot: campo oculto preenchido = bot. Descarta sem enviar e sem abrir o WhatsApp.
+            if (honeypot && honeypot.value.trim() !== '') return;
+
+            const digitosTelefone = telefone.replace(/\D/g, '');
+            if (nome.length < 2 || nome.length > 80) {
+                alert('Informe seu nome completo para agilizar o atendimento.');
+                return;
+            }
+            if (digitosTelefone.length < 10 || digitosTelefone.length > 11) {
+                alert('Informe seu WhatsApp com DDD, ex.: (11) 99999-9999.');
+                const campoTelefone = document.getElementById('fgLeadTelefone');
+                if (campoTelefone) campoTelefone.focus();
+                return;
+            }
 
             const channelLabel = getLeadChannelLabel();
             const isGmn = channelLabel.includes('GMN');
@@ -387,16 +405,20 @@ window.FG_DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbw_GPpV
 
 // Função Global de Gravação de Leads
 window.fgTrackLead = function(leadData) {
+    leadData = leadData || {};
+    // Honeypot: envio com campo oculto preenchido não é lead de verdade
+    if (String(leadData.website || leadData.honeypot || leadData._hp || '').trim() !== '') return null;
+
     const now = new Date();
     const lead = {
         id: 'lead_' + Date.now(),
         data: now.toLocaleDateString('pt-BR'),
         hora: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-        nome: leadData.nome || 'Visitante',
-        telefone: leadData.telefone || '',
-        pagina: leadData.pagina || window.location.pathname || '/',
-        origem: leadData.origem || document.title || 'FG Car Oficina',
-        tipo: leadData.tipo || getLeadChannelLabel(),
+        nome: String(leadData.nome || 'Visitante').trim().slice(0, 80),
+        telefone: String(leadData.telefone || '').trim().slice(0, 24),
+        pagina: String(leadData.pagina || window.location.pathname || '/').slice(0, 160),
+        origem: String(leadData.origem || document.title || 'FG Car Oficina').slice(0, 120),
+        tipo: String(leadData.tipo || getLeadChannelLabel()).slice(0, 80),
         timestamp: Date.now()
     };
 

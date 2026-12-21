@@ -877,6 +877,50 @@ senha), conforme precedente do site `cambioautomaticoosasco`.
 ### Pendências
 
 - [ ] Proteger a API de leads e remover a senha em texto claro do `painel-leads.html` (requer autorização).
+
+---
+
+## 2026-12-21 — Fechamento da porta de envios externos indevidos (leads forjados)
+
+**Origem do problema:** o lead "Pentest i631 / teste-pentest" foi inserido direto no endpoint
+público `POST https://sosseo-crm.sosseosites.workers.dev/api/fgcar-leads` (sem Origin, sem
+honeypot, telefone `0` aceito). O mesmo endpoint aceitava `clear`/`delete` de qualquer origem,
+e o `/api/leads` (site sosseo.com.br) aceitava qualquer payload com telefone `0`.
+
+**Worker central `sosseo-crm` (repo `SOSSEO_sites/sosseo-crm`, commit `096a8b6`, publicado com
+`wrangler deploy` — versão `7be50c8e-8e90-4b39-bd94-9aa506233bb4`):**
+- `origemPermitida()` — `Origin`/`Referer` oficial por endpoint (`funilariaosasco.com.br`,
+  `funilariaosasco.pages.dev` para FG Car; `sosseo.com.br`, `sosseosites.workers.dev`,
+  `sosseo.pages.dev` para SOSSEO). Requisição sem Origin (curl/ferramenta) segue permitida,
+  mas cai nas validações abaixo. Bloqueia também `clear`/`delete`/`PUT` de origem externa.
+- `honeypotPreenchido()` — campos `website`, `site`, `url_site`, `honeypot`, `_hp`, `hp`,
+  `empresa_site`: preenchido = responde 200 `ignored` sem gravar.
+- Validação de campos: nome/contato >= 2 caracteres, telefone obrigatório com DDD + 8/9
+  dígitos (`telefoneValido`, aceita `+55`/máscara) — rejeita vazio e `0`; `/api/leads` aceita
+  e-mail válido quando não há telefone; todos os textos passam por `textoCurto` (limite de
+  tamanho por campo; `relato` 500, `notes` 1000). `id` validado por regex ou gerado no servidor.
+- `payloadExcedido()` — rejeita corpo > 16 KB (413).
+- `consumirLimite()` — rate limit por IP no KV: 5 criações por 10 minutos por endpoint (429).
+- Validação local (13/13 casos em `scratch/_worker_test.mjs`) e verificação em produção
+  (12/12 em `scratch/_live_check.mjs`, sem criar lead algum).
+
+**Site `funilariaosasco` (commit `script.js` + `GOOGLE-APPS-SCRIPT-CRM.js`):**
+- `script.js`: honeypot `#fgLeadWebsite` (campo oculto, fora do fluxo por teclado) no modal
+  `fgLeadModal`; validação no cliente (nome 2–80, telefone 10–11 dígitos com alerta e foco);
+  `fgTrackLead` descarta envio com honeypot e limita os campos. O fluxo do WhatsApp (`wa.me`)
+  continua igual (modal → submit → abre conversa).
+- `GOOGLE-APPS-SCRIPT-CRM.js`: whitelist de ações (`clear`, `delete`, `delete_month`,
+  `prune_year`), honeypot, nome/telefone válidos, limite de campos, rate limit por telefone via
+  `CacheService` (5/10 min) e `id` validado. **Depende de redeploy manual** no Apps Script
+  (o script implantado responde `{"status":"ok"}` e ignora `action`, ver pendência abaixo).
+- [ ] Pendente: republicar o Apps Script da planilha (Extensões > Apps Script > substituir pelo
+  `GOOGLE-APPS-SCRIPT-CRM.js` > Implantar > Nova versão) para que exclusões e validações valham
+  também na planilha.
+- [ ] Pendente (auditoria dos outros sites): ver relatório de padronização — `portalmoldeinjecao`,
+  `psicanalisealmaeluz`, `mecanicacampinas`, `mecanicaosasco` sem auth nas ações de admin;
+  `cambioautomaticocampinas`, `cambioautomaticoosasco`, `portalmoldeinjecao`,
+  `psicanalisealmaeluz`, `mecanicacampinas`, `mecanicaosasco` sem honeypot/validação de
+  telefone/rate limit no POST público.
 - [ ] Avaliar `ImageObject`/`primaryImageOfPage` nos artigos (Pilar 2.4 da Skill).
 - [ ] Revisar as 26 imagens-fonte órfãs de `images/` (originais PNG/JPG dos WebP usados) — mantidas como masters.
 

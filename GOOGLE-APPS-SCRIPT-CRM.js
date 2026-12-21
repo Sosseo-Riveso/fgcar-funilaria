@@ -11,6 +11,58 @@
  * ============================================================================
  */
 
+// ============================================================================
+// PROTEÇÃO CONTRA ENVIOS EXTERNOS INDEVIDOS (mesma regra do Worker sosseo-crm)
+// - honeypot (campo oculto "website"/"hp"...) e descartado em silencio;
+// - telefone precisa de DDD + 8/9 digitos (rejeita vazio e "0");
+// - nome entre 2 e 80 caracteres; campos limitados em tamanho;
+// - rate limit por telefone (CacheService: 5 envios por 10 minutos);
+// - acoes administrativas restritas a lista permitida.
+// ============================================================================
+var CAMPOS_HONEYPOT = ['website', 'site', 'url_site', 'honeypot', '_hp', 'hp', 'empresa_site'];
+var ACOES_PERMITIDAS = ['clear', 'delete', 'delete_month', 'prune_year'];
+
+function textoCurto_(valor, max) {
+  return String(valor === null || valor === undefined ? '' : valor)
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .substring(0, max || 120);
+}
+
+function soDigitos_(valor) {
+  return String(valor === null || valor === undefined ? '' : valor).replace(/\D/g, '');
+}
+
+function telefoneValido_(valor) {
+  var d = soDigitos_(valor);
+  if (d.length >= 12 && d.indexOf('55') === 0) d = d.substring(2);
+  if (d.length > 11 && d.charAt(0) === '0') d = d.substring(1);
+  return d.length === 10 || d.length === 11;
+}
+
+function honeypotPreenchido_(dados) {
+  if (!dados || typeof dados !== 'object') return false;
+  for (var i = 0; i < CAMPOS_HONEYPOT.length; i++) {
+    var campo = CAMPOS_HONEYPOT[i];
+    if (Object.prototype.hasOwnProperty.call(dados, campo) && String(dados[campo] === null || dados[campo] === undefined ? '' : dados[campo]).trim() !== '') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function limiteDeEnvioExcedido_(telefone) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var chave = 'rl:' + soDigitos_(telefone);
+    var atual = Number(cache.get(chave) || 0);
+    if (atual >= 5) return true;
+    cache.put(chave, String(atual + 1), 600);
+  } catch (err) {}
+  return false;
+}
+
 function doGet(e) {
   try {
     var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
@@ -58,6 +110,12 @@ function doPost(e) {
 
     // Comandos de Limpeza e Exclusão vindos do Mini CRM
     if (data && data.action) {
+      var acao = String(data.action).toLowerCase().trim();
+      if (ACOES_PERMITIDAS.indexOf(acao) === -1) {
+        return ContentService.createTextOutput(JSON.stringify({ status: "error", message: "acao nao permitida" }))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      data.action = acao;
       var lastRow = sheet.getLastRow();
       var deletedCount = 0;
 
@@ -119,6 +177,27 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    // ----- DEFESAS DA PORTA DE ENTRADA (novo lead) -----
+    // Honeypot preenchido = bot: responde sucesso sem gravar nada.
+    if (honeypotPreenchido_(data)) {
+      return ContentService.createTextOutput(JSON.stringify({ status: "success", ignored: true }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var nomeLimpo = textoCurto_(data.nome, 80);
+    var telefoneLimpo = textoCurto_(data.telefone, 24);
+    if (nomeLimpo.length < 2 || !telefoneValido_(telefoneLimpo)) {
+      return ContentService.createTextOutput(JSON.stringify({ status: "error", message: "lead invalido: informe nome e telefone com DDD" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    if (limiteDeEnvioExcedido_(telefoneLimpo)) {
+      return ContentService.createTextOutput(JSON.stringify({ status: "error", message: "muitos envios em sequencia" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var idEnviado = textoCurto_(data.id, 64);
+    var idSeguro = /^[A-Za-z0-9_-]{4,64}$/.test(idEnviado) ? idEnviado : "";
+
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(["ID", "Data", "Hora", "Nome", "Telefone", "Pagina", "Origem", "Tipo", "Timestamp"]);
     }
@@ -128,18 +207,18 @@ function doPost(e) {
     var formattedTime = Utilities.formatDate(now, "America/Sao_Paulo", "HH:mm");
 
     sheet.appendRow([
-      data.id || ("lead_" + now.getTime()),
-      data.data || formattedDate,
-      data.hora || formattedTime,
-      data.nome || "Visitante",
-      data.telefone || "-",
-      data.pagina || "/",
-      data.origem || "Site FG Car",
-      data.tipo || "WhatsApp",
-      data.timestamp || now.getTime()
+      idSeguro || ("lead_" + now.getTime()),
+      textoCurto_(data.data, 10) || formattedDate,
+      textoCurto_(data.hora, 5) || formattedTime,
+      nomeLimpo,
+      telefoneLimpo,
+      textoCurto_(data.pagina, 160) || "/",
+      textoCurto_(data.origem, 120) || "Site FG Car",
+      textoCurto_(data.tipo, 80) || "WhatsApp",
+      Number(data.timestamp) || now.getTime()
     ]);
 
-    return ContentService.createTextOutput(JSON.stringify({ status: "success", received: data.nome }))
+    return ContentService.createTextOutput(JSON.stringify({ status: "success", received: nomeLimpo }))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
