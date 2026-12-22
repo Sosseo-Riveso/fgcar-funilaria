@@ -670,9 +670,10 @@
             <h1 class="login-title">Área de Inteligência Comercial</h1>
             <p class="login-desc">Digite sua senha mestra para visualizar e gerenciar as oportunidades geradas pelo site da FG Car.</p>
             
-            <form id="loginForm" onsubmit="event.preventDefault(); handleLogin();">
-                <input type="password" id="adminPassInput" class="login-input" placeholder="Digite sua senha..." required autofocus>
-                <input type="password" id="loginTokenInput" class="login-input" placeholder="Token do CRM (PAINEL_TOKEN) — opcional" autocomplete="off" style="margin-top:10px;">
+            <form id="loginForm" autocomplete="on" onsubmit="event.preventDefault(); handleLogin();">
+                <input type="text" name="username" class="login-username-field" autocomplete="username" value="fgcar-crm" readonly tabindex="-1" aria-label="Identificador do painel" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;">
+                <input type="password" id="adminPassInput" name="password" class="login-input" placeholder="Digite sua senha..." autocomplete="current-password" required autofocus>
+                <input type="password" id="loginTokenInput" name="crm_token" class="login-input" placeholder="Token do CRM (PAINEL_TOKEN) — opcional" autocomplete="off" style="margin-top:10px;">
                 <button type="submit" class="btn-login">Acessar Painel de Leads ➔</button>
                 <div class="login-error" id="loginErrorMsg">Senha incorreta. Tente novamente.</div>
                 <p class="login-desc" style="font-size:11px;margin-top:10px;">O token do CRM é necessário para sincronizar os leads com a nuvem (secret <strong>PAINEL_TOKEN</strong> do Worker sosseo-crm).</p>
@@ -1013,7 +1014,8 @@
 
         // 1. Checagem de Autenticação Inicial
         document.addEventListener('DOMContentLoaded', () => {
-            const isAuth = sessionStorage.getItem('fg_admin_auth') === 'true';
+            const isAuth = localStorage.getItem('fg_admin_auth') === 'true'
+                || sessionStorage.getItem('fg_admin_auth') === 'true';
             if (isAuth) {
                 showDashboard();
             } else {
@@ -1034,6 +1036,7 @@
                     salvarPainelToken(tokenInput.value);
                     tokenInput.value = '';
                 }
+                localStorage.setItem('fg_admin_auth', 'true');
                 sessionStorage.setItem('fg_admin_auth', 'true');
                 errorMsg.style.display = 'none';
                 showDashboard();
@@ -1136,6 +1139,7 @@
 
         // 4. Logout
         function handleLogout() {
+            localStorage.removeItem('fg_admin_auth');
             sessionStorage.removeItem('fg_admin_auth');
             location.reload();
         }
