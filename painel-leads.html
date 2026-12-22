@@ -672,8 +672,10 @@
             
             <form id="loginForm" onsubmit="event.preventDefault(); handleLogin();">
                 <input type="password" id="adminPassInput" class="login-input" placeholder="Digite sua senha..." required autofocus>
+                <input type="password" id="loginTokenInput" class="login-input" placeholder="Token do CRM (PAINEL_TOKEN) — opcional" autocomplete="off" style="margin-top:10px;">
                 <button type="submit" class="btn-login">Acessar Painel de Leads ➔</button>
                 <div class="login-error" id="loginErrorMsg">Senha incorreta. Tente novamente.</div>
+                <p class="login-desc" style="font-size:11px;margin-top:10px;">O token do CRM é necessário para sincronizar os leads com a nuvem (secret <strong>PAINEL_TOKEN</strong> do Worker sosseo-crm).</p>
             </form>
         </div>
     </div>
@@ -838,6 +840,12 @@
             </div>
 
             <div class="config-field">
+                <label for="painelTokenInput">Token do CRM (PAINEL_TOKEN):</label>
+                <input type="password" id="painelTokenInput" placeholder="Token Bearer do Worker sosseo-crm..." autocomplete="off">
+                <p class="config-help">Necessário para o painel ler os leads na nuvem. Use o mesmo valor do secret <strong>PAINEL_TOKEN</strong> do Worker <strong>sosseo-crm</strong>.</p>
+            </div>
+
+            <div class="config-field">
                 <label for="webhookUrlInput">URL do Webhook Google Sheets (Opcional):</label>
                 <input type="url" id="webhookUrlInput" placeholder="https://script.google.com/macros/s/...">
                 <p class="config-help">Cole aqui a URL do seu Google Apps Script caso queira sincronizar todas as gravações com a sua planilha do Google Drive.</p>
@@ -859,6 +867,27 @@
         const CLOUD_API_URL = 'https://sosseo-crm.sosseosites.workers.dev/api/fgcar-leads';
         const DEFAULT_WEBHOOK = 'https://script.google.com/macros/s/AKfycbw_GPpVjP3810KNsqvgAY1pG3jYb9jh6nUcIZ8eDatWZ6pnTLG3TAXSKvYCVZHO1UtXQQ/exec';
         const RETENTION_DAYS = 365; // Retenção máxima de 1 ano (conforme LGPD e regra solicitada)
+        const PAINEL_TOKEN_KEY = 'fg_painel_token';
+
+        function getPainelToken() {
+            try { return String(localStorage.getItem(PAINEL_TOKEN_KEY) || '').trim(); } catch (e) { return ''; }
+        }
+
+        function salvarPainelToken(valor) {
+            const limpo = String(valor || '').trim().replace(/^bearer\s+/i, '');
+            try {
+                if (limpo) localStorage.setItem(PAINEL_TOKEN_KEY, limpo);
+                else localStorage.removeItem(PAINEL_TOKEN_KEY);
+            } catch (e) {}
+            return limpo;
+        }
+
+        function authHeaders(extra) {
+            const headers = Object.assign({}, extra || {});
+            const token = getPainelToken();
+            if (token) headers.Authorization = 'Bearer ' + token;
+            return headers;
+        }
 
         // Status do atendimento (mesma lista aceita pelo backend em /api/fgcar-leads)
         const STATUS_LABELS = {
@@ -962,7 +991,7 @@
             tasks.push(
                 fetch(CLOUD_API_URL, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify(payload)
                 }).catch(() => null)
             );
@@ -1000,6 +1029,11 @@
             const errorMsg = document.getElementById('loginErrorMsg');
 
             if (inputPass === savedPass) {
+                const tokenInput = document.getElementById('loginTokenInput');
+                if (tokenInput && tokenInput.value.trim()) {
+                    salvarPainelToken(tokenInput.value);
+                    tokenInput.value = '';
+                }
                 sessionStorage.setItem('fg_admin_auth', 'true');
                 errorMsg.style.display = 'none';
                 showDashboard();
@@ -1026,10 +1060,13 @@
 
             let remoteCandidates = [];
             let cloudOk = false;
+            let tokenRecusado = false;
 
             try {
-                const kvRes = await fetch(CLOUD_API_URL);
-                if (kvRes.ok) {
+                const kvRes = await fetch(CLOUD_API_URL, { headers: authHeaders() });
+                if (kvRes.status === 401 || kvRes.status === 403) {
+                    tokenRecusado = true;
+                } else if (kvRes.ok) {
                     const kvData = await kvRes.json();
                     if (kvData && kvData.meta) {
                         const remoteCleared = Number(kvData.meta.clearedAt || 0);
@@ -1087,9 +1124,13 @@
             renderLeadsTable(localLeads);
 
             if (syncStatus) {
-                syncStatus.innerHTML = cloudOk
-                    ? '<span style="color:#22c55e;">🟢 Nuvem & Google Sheets Sincronizados</span>'
-                    : '<span style="color:#94a3b8;">⚪ Armazenamento Local Ativo</span>';
+                if (tokenRecusado) {
+                    syncStatus.innerHTML = '<span style="color:#f59e0b;">⚠️ Token do CRM ausente ou recusado — configure em ⚙️ Configurações</span>';
+                } else {
+                    syncStatus.innerHTML = cloudOk
+                        ? '<span style="color:#22c55e;">🟢 Nuvem & Google Sheets Sincronizados</span>'
+                        : '<span style="color:#94a3b8;">⚪ Armazenamento Local Ativo</span>';
+                }
             }
         }
 
@@ -1612,7 +1653,7 @@
             try {
                 const res = await fetch(CLOUD_API_URL, {
                     method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify(payload)
                 });
                 dados = await res.json().catch(() => ({}));
@@ -1884,6 +1925,7 @@
         function openConfigModal() {
             document.getElementById('webhookUrlInput').value = localStorage.getItem('fg_webhook_url') || DEFAULT_WEBHOOK;
             document.getElementById('newAdminPass').value = '';
+            document.getElementById('painelTokenInput').value = getPainelToken();
             document.getElementById('configModal').classList.add('active');
         }
 
@@ -1894,6 +1936,8 @@
         function saveConfigs() {
             const newPass = document.getElementById('newAdminPass').value.trim();
             const webhook = document.getElementById('webhookUrlInput').value.trim();
+            const painelToken = document.getElementById('painelTokenInput').value.trim();
+            salvarPainelToken(painelToken);
 
             if (newPass) {
                 localStorage.setItem('fg_admin_pass', newPass);
