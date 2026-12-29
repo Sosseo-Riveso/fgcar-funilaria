@@ -634,9 +634,28 @@
 > `normalizarPlanilha()` **uma única vez** (com backup/versão da planilha) para alinhar os registros
 > existentes ao layout canônico. Nenhum dado é apagado.
 
+#### Execução em produção e encerramento (29/12/2026)
+- **Apps Script reimplantado** (Nova versão) e `normalizarPlanilha()` executada uma única vez:
+  `{"status":"ok","layout":"legado","linhas":23,"deslocadas":2}` — 23 linhas migradas para o
+  cabeçalho canônico de 9 colunas, 2 linhas deslocadas recuperadas, **nenhuma linha apagada**.
+- **Planilha alinhada:** o `doGet` devolve `data` (`dd/MM/yyyy`) e `hora` (`HH:mm`) como texto
+  (fim do `1899-12-30`). Anderson (`lead_1797958201921`) e Aline (`lead_1797936833277`) agora vêm
+  como `22/12/2026` · `13:50` / `07:53`, com nome, telefone, página, origem e canal nas colunas certas.
+- **Painel regularizado:** registros alinhados e sem as linhas fantasma (#19–#21). `Página de Origem`
+  = `pagina` e `Canal de Ação` = `tipo` refletem fielmente o payload do site — a Anderson mostra
+  `🎯 chatgpt.com (perfil-empresa)`, valor originado do `utm_source`/`utm_campaign` capturados na
+  sessão do visitante (não de mapeamento de coluna nem do painel). `script.js` **não** foi alterado.
+- **Frente encerrada.** Acompanhamento: conferir os próximos leads no `/painel-leads` para confirmar
+  que seguem no layout canônico (nome, telefone, data, hora, página e canal alinhados).
+
 ---
 
 ## 3. Pendências
+
+### CRM / leads
+- [x] Corrigir o desalinhamento de colunas do painel/planilha (Fase 19). — concluído em 29/12/2026; migração executada (`layout: legado`, `linhas: 23`, `deslocadas: 2`).
+- [ ] Acompanhar os próximos leads no painel para confirmar que seguem no layout canônico de 9 colunas.
+- [ ] (Opcional, não aplicado) Rever `script.js`: guardar URL/referrer de entrada e limpar `fg_utm_medium`/`fg_utm_campaign` quando chegar um `utm_source` novo.
 
 ### Conteúdo
 - [ ] Publicar os artigos prioritários do cluster pós-acidente (`PLANO_CONTEUDO_BLOG_FGCAR.md`, seção 4).
