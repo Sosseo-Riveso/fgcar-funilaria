@@ -2,7 +2,7 @@
 
 > Registro cronológico de implementações, decisões e pendências do projeto.
 > **Atualize este arquivo ao final de cada entrega relevante.**
-> Última atualização: **01/12/2026**.
+> Última atualização: **29/12/2026**.
 
 ---
 
@@ -583,6 +583,56 @@
   Verificado em produção: painel (`/`, `/app.js`, `/style.css`, `/favicon.png`) e `/api/fgcar-leads`
   seguem **200**; `.git/*`, `worker.js`, `wrangler.json`, `README.md`, `.gitignore` e `functions/*`
   passaram a responder **404**.
+
+---
+
+### Fase 19 — Desalinhamento de colunas no painel (registros #19–#21) (29/12/2026)
+
+> **Diagnóstico (com dados reais do webhook):** o Apps Script reimplantado em ~22/12 passou a gravar
+> as linhas no layout de **9 colunas** `[ID, Data, Hora, Nome, Telefone, Pagina, Origem, Tipo, Timestamp]`
+> dentro de uma planilha cujo cabeçalho ainda é o **legado** (6 colunas nomeadas:
+> `Data, Hora, Nome, Telefone, Pagina, Tipo`). O `doGet` mapeia por cabeçalho, então os campos
+> chegaram deslocados em 1 coluna: `nome` recebia a **Hora** (ISO ancorada em `1899-12-30`),
+> `telefone` recebia o **Nome** e `pagina` recebia o **Telefone**. Os registros afetados são
+> **Anderson Moraes** (`lead_1797958201921`, 22/12/2026 13:50) e **Aline Marques**
+> (`lead_1797936833277`, 22/12/2026 07:53) — dados íntegros na planilha (colunas A–I) e no KV.
+> O painel ainda transformava essas linhas em registros sintéticos com a **data do dia** em que era
+> aberto (`dataHoraDoLead` caía em `hoje` quando só a hora era reconhecida), gerando as linhas
+> fantasma #19 (22/12), #20 (25/12) e #21 (29/12). O layout responsivo e o token `PAINEL_TOKEN`
+> não têm relação com o deslocamento (o token apenas fazia o painel exibir só a planilha).
+
+#### Apps Script (`GOOGLE-APPS-SCRIPT-CRM.js`)
+- **Leitura tolerante:** `contextoPlanilha_`, `linhaPareceDeslocada_`, `lerLeadDaLinha_` leem por
+  cabeçalho (com aliases `página/whatsapp/celular`), recuperam linhas deslocadas (posição canônica)
+  e convertem células `Date` em texto — `Data` `dd/MM/yyyy`, `Hora` `HH:mm` (sem `1899-12-30`).
+- **Migração idempotente:** `normalizarPlanilha_()` reescreve a planilha no cabeçalho canônico de
+  9 colunas, preserva colunas extras nomeadas, não apaga linhas e converte as células para texto
+  (`setNumberFormat('@')`). Exposta como `normalizarPlanilha()` (execução única) e no menu
+  **CRM FG Car → Normalizar planilha (layout 9 colunas)** (`onOpen`).
+- **Escrita à prova de desalinhamento:** `doPost` chama `garantirLayoutCanonico_()` antes de ler/gravar
+  e grava via `gravarLeadNaPlanilha_()` (mapeia cada campo pelo cabeçalho vigente). `doGet` devolve
+  os campos já normalizados (`id, data, hora, nome, telefone, pagina, origem, tipo, timestamp`).
+
+#### Painel (`painel-leads.html`)
+- `realinharLinhaDeslocada()` reconstrói a linha deslocada (usa o timestamp da chave `""` para
+  data/hora exatas; recupera nome, telefone e página) antes da normalização.
+- `dataHoraDoLead` **não** usa mais a data de hoje como fallback: sem data resolvida, `data` fica vazia.
+- Descarte de linhas irrecuperáveis (sem telefone utilizável e sem nome textual) e limpeza automática
+  dos registros sintéticos antigos do `localStorage` (ids `fg_<epoch>_`).
+
+#### Validação
+| Verificação | Resultado |
+|---|---|
+| `scratch/_apps_script_layout_test.mjs` (mock de planilha com os dados reais capturados) | **18/18** — doGet antes/depois da migração, idempotência, doPost em planilha legada, ação inválida recusada |
+| `scratch/_painel_realinhar_test.js` (payload real do webhook + KV + sintéticos antigos) | **13/13** — Anderson/Aline corretos, zero `1899-12-30`, sem linhas fantasma, sem duplicatas |
+| `scratch/_remote_test.js` / `scratch/_render_test.js` | sem regressão (filtro de exclusão e escape de HTML preservados) |
+| `seo_checker.py . --strict` | 100/100 — 0 problemas, 0 avisos |
+| `geo_checker.py . --strict` | 100% — 0 problemas, 0 avisos |
+| `validar_ontologia.py . --strict` | 100/100 — 0 problemas, 0 avisos |
+
+> Ação operacional: reimplantar o `GOOGLE-APPS-SCRIPT-CRM.js` (Nova versão) e rodar
+> `normalizarPlanilha()` **uma única vez** (com backup/versão da planilha) para alinhar os registros
+> existentes ao layout canônico. Nenhum dado é apagado.
 
 ---
 

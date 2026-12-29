@@ -63,32 +63,284 @@ function limiteDeEnvioExcedido_(telefone) {
   return false;
 }
 
+// ============================================================================
+// LAYOUT CANÔNICO DA PLANILHA (9 colunas) — leitura tolerante + migração
+// ----------------------------------------------------------------------------
+// A planilha pode estar no layout legado (Data, Hora, Nome, Telefone, Pagina,
+// Tipo) e receber linhas novas no layout de 9 colunas [ID, Data, Hora, Nome,
+// Telefone, Pagina, Origem, Tipo, Timestamp]. Sem alinhamento o doGet lê tudo
+// deslocado (inclusive a Hora, que o Sheets serializa ancorada em 1899-12-30).
+// Estas funções leem por cabeçalho, recuperam linhas deslocadas e migram a
+// planilha para o layout canônico, gravando Data/Hora como texto.
+// ============================================================================
+var CABECALHO_CANONICO_ = ['ID', 'Data', 'Hora', 'Nome', 'Telefone', 'Pagina', 'Origem', 'Tipo', 'Timestamp'];
+var CAMPOS_CANONICOS_ = ['id', 'data', 'hora', 'nome', 'telefone', 'pagina', 'origem', 'tipo', 'timestamp'];
+
+function textoCabecalho_(valor) {
+  return textoCurto_(valor, 40)
+    .toLowerCase()
+    .replace(/[áàâãä]/g, 'a')
+    .replace(/[éèêë]/g, 'e')
+    .replace(/[íìîï]/g, 'i')
+    .replace(/[óòôõö]/g, 'o')
+    .replace(/[úùûü]/g, 'u')
+    .replace(/ç/g, 'c');
+}
+
+function nomeCabecalho_(valor) {
+  var nome = textoCabecalho_(valor);
+  if (nome === 'whatsapp' || nome === 'celular') return 'telefone';
+  return nome;
+}
+
+function fusoDaPlanilha_() {
+  try {
+    return SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'America/Sao_Paulo';
+  } catch (err) {
+    return 'America/Sao_Paulo';
+  }
+}
+
+function doisDigitos_(n) {
+  var numero = Number(n) || 0;
+  return (numero < 10 ? '0' : '') + numero;
+}
+
+/** Epoch (ms) de uma data/hora de parede (ano, mes, dia, hora, minuto) no fuso informado. */
+function epochNoFuso_(ano, mes, dia, hora, minuto, tz) {
+  var parede = Date.UTC(ano, mes - 1, dia, hora, minuto, 0);
+  var partes = Utilities.formatDate(new Date(parede), tz, 'yyyy-MM-dd HH:mm:ss').split(/[- :]/);
+  var comoUtc = Date.UTC(Number(partes[0]), Number(partes[1]) - 1, Number(partes[2]), Number(partes[3]), Number(partes[4]), Number(partes[5]));
+  return parede - (comoUtc - parede);
+}
+
+/** Converte células de Data/Hora (Date ou texto, inclusive ISO 1899-12-30) em texto canônico. */
+function formatarDataHoraCelula_(valorData, valorHora, tz) {
+  var data = '';
+  var hora = '';
+  var timestamp = 0;
+
+  if (valorData instanceof Date && !isNaN(valorData.getTime())) {
+    data = Utilities.formatDate(valorData, tz, 'dd/MM/yyyy');
+  } else {
+    var textoData = textoCurto_(valorData, 32);
+    var isoData = textoData.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    var brData = textoData.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (isoData) data = isoData[3] + '/' + isoData[2] + '/' + isoData[1];
+    else if (brData) data = doisDigitos_(brData[1]) + '/' + doisDigitos_(brData[2]) + '/' + brData[3];
+    else data = textoData; // preserva vazio/"Hoje" sem inventar data
+  }
+
+  if (valorHora instanceof Date && !isNaN(valorHora.getTime())) {
+    hora = Utilities.formatDate(valorHora, tz, 'HH:mm');
+  } else {
+    var textoHora = textoCurto_(valorHora, 32);
+    if (/^\d{4}-\d{2}-\d{2}T/.test(textoHora)) {
+      var dataHora = new Date(textoHora);
+      hora = isNaN(dataHora.getTime()) ? '' : Utilities.formatDate(dataHora, tz, 'HH:mm');
+    } else {
+      var hm = textoHora.match(/^(\d{1,2}):(\d{2})/);
+      if (hm) hora = doisDigitos_(hm[1]) + ':' + hm[2];
+    }
+  }
+
+  var dataOk = data.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (dataOk) {
+    var horaOk = hora.match(/^(\d{2}):(\d{2})$/);
+    var hh = horaOk ? Number(horaOk[1]) : 12;
+    var mi = horaOk ? Number(horaOk[2]) : 0;
+    timestamp = epochNoFuso_(Number(dataOk[3]), Number(dataOk[2]), Number(dataOk[1]), hh, mi, tz);
+  }
+  return { data: data, hora: hora, timestamp: timestamp };
+}
+
+function linhaVazia_(linha) {
+  if (!linha || !linha.length) return true;
+  for (var i = 0; i < linha.length; i++) {
+    var valor = linha[i];
+    if (valor instanceof Date) return false;
+    if (String(valor === null || valor === undefined ? '' : valor).trim() !== '') return false;
+  }
+  return true;
+}
+
+function indiceCampo_(cabecalho, campo) {
+  for (var i = 0; i < cabecalho.length; i++) {
+    if (cabecalho[i] === campo) return i;
+  }
+  return -1;
+}
+
+function contextoPlanilha_(sheet) {
+  var valores = sheet.getDataRange().getValues();
+  var tz = fusoDaPlanilha_();
+  var cabecalho = valores.length ? valores[0].map(nomeCabecalho_) : [];
+  var indices = {};
+  CAMPOS_CANONICOS_.forEach(function (campo) { indices[campo] = indiceCampo_(cabecalho, campo); });
+  var layout = 'desconhecido';
+  if (indices.id === 0 && indices.data === 1 && indices.hora === 2 && indices.nome === 3) layout = 'canonico';
+  else if (indices.data === 0 && indices.hora === 1 && indices.nome === 2) layout = 'legado';
+  return { tz: tz, cabecalho: cabecalho, valores: valores, indices: indices, layout: layout };
+}
+
+/** Linha gravada no layout de 9 colunas dentro de uma planilha de layout legado. */
+function linhaPareceDeslocada_(linha) {
+  if (!linha || !linha.length) return false;
+  if (/^lead_[A-Za-z0-9_-]{3,}$/i.test(textoCurto_(linha[0], 64))) return true;
+  return !(linha[0] instanceof Date) && (linha[1] instanceof Date) && (linha[2] instanceof Date);
+}
+
+/** Converte uma linha crua em um lead normalizado (id, data, hora, nome, ...). */
+function lerLeadDaLinha_(linha, ctx) {
+  var bruto = {};
+  if (ctx.layout !== 'canonico' && linhaPareceDeslocada_(linha)) {
+    bruto = {
+      id: linha[0], data: linha[1], hora: linha[2], nome: linha[3], telefone: linha[4],
+      pagina: linha[5], origem: linha[6], tipo: linha[7], timestamp: linha[8]
+    };
+  } else {
+    CAMPOS_CANONICOS_.forEach(function (campo) {
+      var idx = ctx.indices[campo];
+      bruto[campo] = idx >= 0 ? linha[idx] : '';
+    });
+  }
+  var dataHora = formatarDataHoraCelula_(bruto.data, bruto.hora, ctx.tz);
+  var timestamp = Number(bruto.timestamp);
+  if (!isFinite(timestamp) || timestamp <= 0) timestamp = dataHora.timestamp || 0;
+  var id = textoCurto_(bruto.id, 64);
+  if (!/^[A-Za-z0-9_-]{4,64}$/.test(id)) id = timestamp ? ('lead_' + timestamp) : '';
+  return {
+    id: id,
+    data: dataHora.data,
+    hora: dataHora.hora,
+    nome: textoCurto_(bruto.nome, 80),
+    telefone: textoCurto_(bruto.telefone, 24),
+    pagina: textoCurto_(bruto.pagina, 160),
+    origem: textoCurto_(bruto.origem, 120),
+    tipo: textoCurto_(bruto.tipo, 80),
+    timestamp: timestamp || ''
+  };
+}
+
+/**
+ * Migra a planilha para o layout canônico de 9 colunas.
+ * Idempotente: rodar de novo não altera nada e não apaga linhas.
+ */
+function normalizarPlanilha_() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  if (sheet.getLastRow() < 1) {
+    sheet.getRange(1, 1, 1, CABECALHO_CANONICO_.length).setNumberFormat('@').setValues([CABECALHO_CANONICO_]);
+    return { status: 'ok', layout: 'vazio', linhas: 0, deslocadas: 0 };
+  }
+  var ctx = contextoPlanilha_(sheet);
+  var extrasCabecalho = [];
+  var indiceExtras = [];
+  for (var j = 0; j < ctx.cabecalho.length; j++) {
+    var nomeColuna = ctx.cabecalho[j];
+    if (nomeColuna && CAMPOS_CANONICOS_.indexOf(nomeColuna) === -1 && extrasCabecalho.indexOf(nomeColuna) === -1) {
+      extrasCabecalho.push(nomeColuna);
+      indiceExtras.push(j);
+    }
+  }
+  var largura = CABECALHO_CANONICO_.length + extrasCabecalho.length;
+  var saida = [CABECALHO_CANONICO_.concat(extrasCabecalho)];
+  var deslocadas = 0;
+  for (var i = 1; i < ctx.valores.length; i++) {
+    var linha = ctx.valores[i];
+    if (linhaVazia_(linha)) {
+      var vazia = [];
+      for (var v = 0; v < largura; v++) vazia.push('');
+      saida.push(vazia);
+      continue;
+    }
+    if (ctx.layout !== 'canonico' && linhaPareceDeslocada_(linha)) deslocadas++;
+    var lead = lerLeadDaLinha_(linha, ctx);
+    var nova = [
+      lead.id, lead.data, lead.hora, lead.nome, lead.telefone, lead.pagina,
+      lead.origem, lead.tipo, lead.timestamp === '' ? '' : Number(lead.timestamp)
+    ];
+    for (var e = 0; e < indiceExtras.length; e++) {
+      var valorExtra = linha[indiceExtras[e]];
+      nova.push(valorExtra === null || valorExtra === undefined ? '' : valorExtra);
+    }
+    saida.push(nova);
+  }
+  var intervalo = sheet.getRange(1, 1, saida.length, largura);
+  intervalo.setNumberFormat('@');
+  intervalo.setValues(saida);
+  return { status: 'ok', layout: ctx.layout, linhas: saida.length - 1, deslocadas: deslocadas };
+}
+
+/** Grava um lead novo respeitando o cabeçalho vigente (nunca desalinha colunas). */
+function gravarLeadNaPlanilha_(sheet, lead) {
+  var ctx = contextoPlanilha_(sheet);
+  var largura = Math.max(ctx.cabecalho.length, CABECALHO_CANONICO_.length);
+  var linha = [];
+  for (var j = 0; j < largura; j++) {
+    var campo = ctx.cabecalho[j];
+    linha.push((campo && Object.prototype.hasOwnProperty.call(lead, campo)) ? lead[campo] : '');
+  }
+  var proximaLinha = sheet.getLastRow() + 1;
+  sheet.getRange(proximaLinha, 1, 1, linha.length).setNumberFormat('@').setValues([linha]);
+}
+
+/** Garante o layout canônico antes de qualquer leitura/gravação administrativa. */
+function garantirLayoutCanonico_(sheet) {
+  if (sheet.getLastRow() < 1) {
+    sheet.getRange(1, 1, 1, CABECALHO_CANONICO_.length).setNumberFormat('@').setValues([CABECALHO_CANONICO_]);
+    return;
+  }
+  var ctx = contextoPlanilha_(sheet);
+  if (ctx.layout !== 'canonico') normalizarPlanilha_();
+}
+
+/** Função pública: execute uma única vez no editor do Apps Script. */
+function normalizarPlanilha() {
+  var resultado = normalizarPlanilha_();
+  try { Logger.log(JSON.stringify(resultado)); } catch (err) {}
+  return resultado;
+}
+
+/** Menu no Google Sheets para repetir a migração quando precisar. */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('CRM FG Car')
+      .addItem('Normalizar planilha (layout 9 colunas)', 'normalizarPlanilha')
+      .addToUi();
+  } catch (err) {}
+}
+
 function doGet(e) {
   try {
     var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-    var rows = sheet.getDataRange().getValues();
-    
-    if (rows.length <= 1) {
+    var ctx = contextoPlanilha_(sheet);
+
+    if (ctx.valores.length <= 1) {
       return ContentService.createTextOutput(JSON.stringify([]))
         .setMimeType(ContentService.MimeType.JSON);
     }
-    
-    var headers = rows[0];
+
     var leads = [];
-    
-    for (var i = 1; i < rows.length; i++) {
-      var row = rows[i];
-      var lead = {};
-      for (var j = 0; j < headers.length; j++) {
-        var key = headers[j].toString().toLowerCase().trim();
-        if (key === 'página' || key === 'pagina') key = 'pagina';
-        lead[key] = row[j];
-      }
-      leads.push(lead);
+    for (var i = 1; i < ctx.valores.length; i++) {
+      var linha = ctx.valores[i];
+      if (linhaVazia_(linha)) continue;
+      var lead = lerLeadDaLinha_(linha, ctx);
+      leads.push({
+        id: lead.id,
+        data: lead.data,
+        hora: lead.hora,
+        nome: lead.nome,
+        telefone: lead.telefone,
+        pagina: lead.pagina,
+        origem: lead.origem,
+        tipo: lead.tipo,
+        timestamp: lead.timestamp
+      });
     }
-    
+
     leads.reverse();
-    
+
     return ContentService.createTextOutput(JSON.stringify(leads))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
@@ -107,6 +359,10 @@ function doPost(e) {
     } else if (e && e.parameter) {
       data = e.parameter;
     }
+
+    // Alinha a planilha ao layout canônico antes de ler/gravar (migra planilha
+    // legada e recupera linhas que tenham entrado deslocadas).
+    garantirLayoutCanonico_(sheet);
 
     // Comandos de Limpeza e Exclusão vindos do Mini CRM
     if (data && data.action) {
@@ -198,25 +454,23 @@ function doPost(e) {
     var idEnviado = textoCurto_(data.id, 64);
     var idSeguro = /^[A-Za-z0-9_-]{4,64}$/.test(idEnviado) ? idEnviado : "";
 
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(["ID", "Data", "Hora", "Nome", "Telefone", "Pagina", "Origem", "Tipo", "Timestamp"]);
-    }
-
     var now = new Date();
-    var formattedDate = Utilities.formatDate(now, "America/Sao_Paulo", "dd/MM/yyyy");
-    var formattedTime = Utilities.formatDate(now, "America/Sao_Paulo", "HH:mm");
+    var fuso = fusoDaPlanilha_();
+    var formattedDate = Utilities.formatDate(now, fuso, "dd/MM/yyyy");
+    var formattedTime = Utilities.formatDate(now, fuso, "HH:mm");
 
-    sheet.appendRow([
-      idSeguro || ("lead_" + now.getTime()),
-      textoCurto_(data.data, 10) || formattedDate,
-      textoCurto_(data.hora, 5) || formattedTime,
-      nomeLimpo,
-      telefoneLimpo,
-      textoCurto_(data.pagina, 160) || "/",
-      textoCurto_(data.origem, 120) || "Site FG Car",
-      textoCurto_(data.tipo, 80) || "WhatsApp",
-      Number(data.timestamp) || now.getTime()
-    ]);
+    // Grava respeitando o cabeçalho canônico (nunca desalinha as colunas).
+    gravarLeadNaPlanilha_(sheet, {
+      id: idSeguro || ("lead_" + now.getTime()),
+      data: textoCurto_(data.data, 10) || formattedDate,
+      hora: textoCurto_(data.hora, 5) || formattedTime,
+      nome: nomeLimpo,
+      telefone: telefoneLimpo,
+      pagina: textoCurto_(data.pagina, 160) || "/",
+      origem: textoCurto_(data.origem, 120) || "Site FG Car",
+      tipo: textoCurto_(data.tipo, 80) || "WhatsApp",
+      timestamp: Number(data.timestamp) || now.getTime()
+    });
 
     return ContentService.createTextOutput(JSON.stringify({ status: "success", received: nomeLimpo }))
       .setMimeType(ContentService.MimeType.JSON);

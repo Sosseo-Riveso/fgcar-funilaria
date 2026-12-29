@@ -1280,8 +1280,10 @@
 
             const hora = horaDoValorLead(horaBruta);
             if (hora) {
-                const hoje = formatarDataHoraObjeto(new Date());
-                return { data: hoje.data, hora: hora, timestamp: hoje.timestamp };
+                // há hora, mas a data não pôde ser resolvida: não inventa "hoje".
+                // Era esse fallback que transformava linhas deslocadas da planilha
+                // em registros com a data do dia em que o painel foi aberto.
+                return { data: '', hora: hora, timestamp: 0 };
             }
             return { data: '', hora: '', timestamp: 0 };
         }
@@ -1298,15 +1300,74 @@
             return dataOk && !!horaDoValorLead(hora) && hora !== 'Recente';
         }
 
+        /**
+         * Recupera a linha da planilha gravada no layout de 9 colunas dentro de
+         * um cabeçalho legado (só 6 colunas nomeadas). O doGet mapeia por
+         * cabeçalho, então os campos chegam deslocados:
+         *   data     <- ID (lead_...)
+         *   hora     <- data ISO ("2026-12-22T03:00:00.000Z")
+         *   nome     <- hora ISO ancorada em 1899-12-30
+         *   telefone <- nome
+         *   pagina   <- telefone
+         *   tipo     <- página ("/")
+         *   ""       <- timestamp
+         * Aqui os campos voltam para as colunas certas sem perder o registro.
+         */
+        function realinharLinhaDeslocada(item) {
+            if (!item || typeof item !== 'object') return item;
+            const valor = (chave) => {
+                const bruto = item[chave];
+                return bruto === null || bruto === undefined ? '' : String(bruto).trim();
+            };
+            const idCaiuEmData = /^lead_[A-Za-z0-9_-]{3,}$/i.test(valor('data'));
+            const horaCaiuEmNome = /^1899-12-3\dT\d{2}:\d{2}/.test(valor('nome'));
+            const dataCaiuEmHora = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(valor('hora'));
+            const telefoneSemDigitos = !/\d/.test(valor('telefone'));
+            const paginaPareceTelefone = /\d{4,}/.test(valor('pagina'));
+            const deslocada = (idCaiuEmData && horaCaiuEmNome)
+                || (dataCaiuEmHora && horaCaiuEmNome && telefoneSemDigitos && paginaPareceTelefone);
+            if (!deslocada) return item;
+
+            const ts = Number(valor('')) || Number(valor('timestamp')) || 0;
+            const dhTs = ts > 0 ? formatarDataHoraObjeto(new Date(ts)) : null;
+            const dhData = dataCaiuEmHora ? formatarDataHoraLead(valor('hora')) : null;
+            const horaDoNome = horaDoValorLead(valor('nome'));
+
+            const corrigido = Object.assign({}, item, {
+                id: idCaiuEmData ? valor('data') : valor('id'),
+                data: dhTs ? dhTs.data : (dhData ? dhData.data : ''),
+                hora: horaDoNome || (dhTs ? dhTs.hora : (dhData ? dhData.hora : '')),
+                nome: valor('telefone'),
+                telefone: valor('pagina'),
+                pagina: valor('tipo') || '/',
+                tipo: '',
+                origem: '',
+                timestamp: ts || (dhTs ? dhTs.timestamp : (dhData ? dhData.timestamp : 0))
+            });
+            delete corrigido[''];
+            corrigido._realinhado = true;
+            return corrigido;
+        }
+
         /** Normaliza um lead (vindo do KV, da planilha ou do localStorage). */
         function normalizarLead(item) {
             if (!item || typeof item !== 'object') return null;
-            const lead = Object.assign({}, item);
+            const alinhado = realinharLinhaDeslocada(item);
+            const lead = Object.assign({}, alinhado);
+
+            // registros sintéticos criados pelo antigo fallback "data = hoje"
+            // (id no formato fg_<epoch>_ sem telefone) não são leads reais
+            if (/^fg_\d+_$/.test(String(lead.id || '').trim())) return null;
+
             const tinhaData = leadTinhaDataPropria(lead);
             const dh = dataHoraDoLead(lead);
 
             // linha vazia da planilha (sem data/hora e sem nome) não é lead
             if (!dh.timestamp && !dh.data && !String(lead.nome || '').trim()) return null;
+
+            // linha sem telefone utilizável e sem nome textual é lixo de planilha
+            // (ex.: célula de hora ISO no lugar do nome) e não vira oportunidade
+            if (!telefoneDigitosLead(lead) && !/[A-Za-zÀ-ÿ]{2,}/.test(String(lead.nome || '').trim())) return null;
 
             // nunca mantém "Hoje"/"Recente": sem data resolvida, o campo fica vazio
             lead.data = dh.data || '';
