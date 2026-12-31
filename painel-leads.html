@@ -668,15 +668,14 @@
         <div class="login-card">
             <img src="images/logo-fgcar.png" alt="FG Car Oficina" class="login-logo">
             <h1 class="login-title">Área de Inteligência Comercial</h1>
-            <p class="login-desc">Digite sua senha mestra para visualizar e gerenciar as oportunidades geradas pelo site da FG Car.</p>
+            <p class="login-desc">Digite o token de acesso para visualizar e gerenciar as oportunidades geradas pelo site da FG Car.</p>
             
             <form id="loginForm" autocomplete="on" onsubmit="event.preventDefault(); handleLogin();">
                 <input type="text" name="username" class="login-username-field" autocomplete="username" value="fgcar-crm" readonly tabindex="-1" aria-label="Identificador do painel" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;">
-                <input type="password" id="adminPassInput" name="password" class="login-input" placeholder="Digite sua senha..." autocomplete="current-password" required autofocus>
-                <input type="password" id="loginTokenInput" name="crm_token" class="login-input" placeholder="Token do CRM (PAINEL_TOKEN) — opcional" autocomplete="off" style="margin-top:10px;">
-                <button type="submit" class="btn-login">Acessar Painel de Leads ➔</button>
-                <div class="login-error" id="loginErrorMsg">Senha incorreta. Tente novamente.</div>
-                <p class="login-desc" style="font-size:11px;margin-top:10px;">O token do CRM é necessário para sincronizar os leads com a nuvem (secret <strong>PAINEL_TOKEN</strong> do Worker sosseo-crm).</p>
+                <input type="password" id="adminPassInput" name="password" class="login-input" placeholder="Senha / Token de acesso" autocomplete="current-password" required autofocus>
+                <button type="submit" class="btn-login" id="loginSubmitBtn">Acessar Painel de Leads ➔</button>
+                <div class="login-error" id="loginErrorMsg" role="alert" aria-live="polite">Credencial inválida. Confira o token de acesso e tente novamente.</div>
+                <p class="login-desc" style="font-size:11px;margin-top:10px;">O acesso é validado direto no CRM (secret <strong>PAINEL_TOKEN</strong> do Worker sosseo-crm). O mesmo valor autentica as chamadas do painel.</p>
             </form>
         </div>
     </div>
@@ -835,15 +834,13 @@
             </div>
             
             <div class="config-field">
-                <label for="newAdminPass">Alterar Senha do Painel:</label>
-                <input type="password" id="newAdminPass" placeholder="Nova senha mestra...">
-                <p class="config-help">A senha atual padrão é <strong>fgcar2026</strong>. Você pode alterar para qualquer palavra de sua preferência.</p>
+                <p class="config-help"><strong>Acesso do painel:</strong> o login é feito por um único campo, com o mesmo token do CRM (secret <strong>PAINEL_TOKEN</strong> do Worker <strong>sosseo-crm</strong>), validado no servidor. A senha mestra local foi descontinuada.</p>
             </div>
 
             <div class="config-field">
                 <label for="painelTokenInput">Token do CRM (PAINEL_TOKEN):</label>
                 <input type="password" id="painelTokenInput" placeholder="Token Bearer do Worker sosseo-crm..." autocomplete="off">
-                <p class="config-help">Necessário para o painel ler os leads na nuvem. Use o mesmo valor do secret <strong>PAINEL_TOKEN</strong> do Worker <strong>sosseo-crm</strong>.</p>
+                <p class="config-help">Necessário para o painel ler os leads na nuvem. Use o mesmo valor do secret <strong>PAINEL_TOKEN</strong> do Worker <strong>sosseo-crm</strong> — o token é validado antes de ser salvo.</p>
             </div>
 
             <div class="config-field">
@@ -861,7 +858,6 @@
 
     <!-- Scripts do Painel -->
     <script>
-        const DEFAULT_PASS = 'fgcar2026';
         const STORAGE_KEY = 'fg_leads';
         const DELETED_SIGS_KEY = 'fg_leads_deleted_sigs';
         const CLEARED_AT_KEY = 'fg_leads_cleared_at';
@@ -883,9 +879,10 @@
             return limpo;
         }
 
-        function authHeaders(extra) {
+        function authHeaders(extra, tokenOverride) {
             const headers = Object.assign({}, extra || {});
-            const token = getPainelToken();
+            const informado = String(tokenOverride || '').trim().replace(/^bearer\s+/i, '');
+            const token = informado || getPainelToken();
             if (token) headers.Authorization = 'Bearer ' + token;
             return headers;
         }
@@ -1025,26 +1022,53 @@
             }
         });
 
-        // 2. Manipulação de Login
-        function handleLogin() {
-            const inputPass = document.getElementById('adminPassInput').value.trim();
-            const savedPass = localStorage.getItem('fg_admin_pass') || DEFAULT_PASS;
+        // 2. Manipulação de Login — acesso único validado no Worker (GET /api/fgcar-leads)
+        async function handleLogin() {
+            const campo = document.getElementById('adminPassInput');
+            const botao = document.getElementById('loginSubmitBtn');
             const errorMsg = document.getElementById('loginErrorMsg');
+            const valor = campo.value.trim();
 
-            if (inputPass === savedPass) {
-                const tokenInput = document.getElementById('loginTokenInput');
-                if (tokenInput && tokenInput.value.trim()) {
-                    salvarPainelToken(tokenInput.value);
-                    tokenInput.value = '';
+            if (!valor) { campo.focus(); return; }
+
+            errorMsg.style.display = 'none';
+            if (botao) { botao.disabled = true; botao.textContent = 'Validando acesso...'; }
+
+            try {
+                const res = await fetch(CLOUD_API_URL, { headers: authHeaders({}, valor) });
+
+                if (res.ok) {
+                    const data = await res.json().catch(() => null);
+                    if (data && Array.isArray(data.leads)) {
+                        salvarPainelToken(valor);
+                        // A senha mestra local foi aposentada: removemos a chave antiga
+                        // do navegador para não guardar credencial obsoleta em texto claro.
+                        try { localStorage.removeItem('fg_admin_pass'); } catch (e) {}
+                        localStorage.setItem('fg_admin_auth', 'true');
+                        sessionStorage.setItem('fg_admin_auth', 'true');
+                        campo.value = '';
+                        showDashboard();
+                        return;
+                    }
+                    errorMsg.textContent = 'Resposta inesperada do CRM. Tente novamente.';
+                } else if (res.status === 401 || res.status === 403) {
+                    errorMsg.textContent = 'Credencial inválida. Confira o token de acesso e tente novamente.';
+                } else if (res.status === 503) {
+                    errorMsg.textContent = 'Autenticação não configurada no servidor (secret PAINEL_TOKEN ausente no Worker).';
+                } else {
+                    errorMsg.textContent = 'CRM indisponível no momento (HTTP ' + res.status + '). Tente novamente.';
                 }
-                localStorage.setItem('fg_admin_auth', 'true');
-                sessionStorage.setItem('fg_admin_auth', 'true');
-                errorMsg.style.display = 'none';
-                showDashboard();
-            } else {
+
                 errorMsg.style.display = 'block';
-                document.getElementById('adminPassInput').value = '';
-                document.getElementById('adminPassInput').focus();
+                campo.value = '';
+                campo.focus();
+            } catch (e) {
+                errorMsg.textContent = 'Não foi possível falar com o CRM. Verifique sua conexão e tente novamente.';
+                errorMsg.style.display = 'block';
+                campo.value = '';
+                campo.focus();
+            } finally {
+                if (botao) { botao.disabled = false; botao.textContent = 'Acessar Painel de Leads ➔'; }
             }
         }
 
@@ -2048,7 +2072,6 @@
         // 14. Modal de Configurações
         function openConfigModal() {
             document.getElementById('webhookUrlInput').value = localStorage.getItem('fg_webhook_url') || DEFAULT_WEBHOOK;
-            document.getElementById('newAdminPass').value = '';
             document.getElementById('painelTokenInput').value = getPainelToken();
             document.getElementById('configModal').classList.add('active');
         }
@@ -2057,16 +2080,33 @@
             document.getElementById('configModal').classList.remove('active');
         }
 
-        function saveConfigs() {
-            const newPass = document.getElementById('newAdminPass').value.trim();
+        async function saveConfigs() {
             const webhook = document.getElementById('webhookUrlInput').value.trim();
-            const painelToken = document.getElementById('painelTokenInput').value.trim();
-            salvarPainelToken(painelToken);
+            const painelToken = document.getElementById('painelTokenInput').value.trim().replace(/^bearer\s+/i, '');
 
-            if (newPass) {
-                localStorage.setItem('fg_admin_pass', newPass);
-                alert('Senha mestra alterada com sucesso!');
+            // Token só é salvo depois de aceito pelo Worker (mesma validação do login).
+            if (painelToken) {
+                try {
+                    const res = await fetch(CLOUD_API_URL, { headers: authHeaders({}, painelToken) });
+                    if (res.status === 401 || res.status === 403) {
+                        alert('Token do CRM inválido: o Worker recusou a credencial. Nada foi alterado.');
+                        return;
+                    }
+                    if (res.status === 503) {
+                        alert('O Worker está sem o secret PAINEL_TOKEN configurado. Nada foi alterado.');
+                        return;
+                    }
+                    if (!res.ok) {
+                        alert('Não foi possível validar o token agora (HTTP ' + res.status + '). Nada foi alterado.');
+                        return;
+                    }
+                } catch (e) {
+                    alert('Sem conexão com o CRM para validar o token. Nada foi alterado.');
+                    return;
+                }
             }
+
+            salvarPainelToken(painelToken);
 
             if (webhook) {
                 localStorage.setItem('fg_webhook_url', webhook);
@@ -2076,6 +2116,9 @@
 
             closeConfigModal();
             alert('Configurações salvas com sucesso!');
+            if (document.getElementById('dashboardContainer').style.display === 'block') {
+                loadRemoteLeads();
+            }
         }
     </script>
 </body>
