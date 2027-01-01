@@ -248,6 +248,12 @@
         .metric-card.gold::before { background: var(--brand-gold); }
         .metric-card.green::before { background: var(--brand-green); }
 
+        /* cards de contador clicaveis (Total / Mes anterior / Mes atual = filtros da tabela) */
+        .metric-card.metric-card-btn { display: block; width: 100%; text-align: left; font-family: inherit; font-size: inherit; color: inherit; cursor: pointer; transition: border-color .18s, box-shadow .18s, background .18s; }
+        .metric-card.metric-card-btn:hover { border-color: var(--brand-cyan); }
+        .metric-card.metric-card-btn:focus-visible { outline: 2px solid var(--brand-cyan); outline-offset: 2px; }
+        .metric-card.metric-card-btn[aria-pressed="true"] { border-color: var(--brand-cyan); box-shadow: inset 0 0 0 1px var(--brand-cyan); }
+
         .metric-label {
             font-size: 13px;
             color: var(--text-muted);
@@ -703,17 +709,23 @@
 
         <!-- Indicadores Rápidos (KPIs) -->
         <div class="metrics-grid">
-            <div class="metric-card">
+            <button type="button" class="metric-card metric-card-btn" data-periodo="total" aria-pressed="true" onclick="definirPeriodo('total')" title="Mostrar todos os leads">
                 <span class="metric-label">Total de Oportunidades</span>
                 <span class="metric-val" id="totalLeadsCount">0</span>
                 <span class="metric-sub">Registros acumulados (Últimos 365 dias)</span>
-            </div>
+            </button>
 
-            <div class="metric-card gold">
+            <button type="button" class="metric-card metric-card-btn" data-periodo="anterior" aria-pressed="false" onclick="definirPeriodo('anterior')" title="Filtrar pelo mês anterior">
+                <span class="metric-label">Mês Anterior</span>
+                <span class="metric-val" id="prevMonthLeadsCount">0</span>
+                <span class="metric-sub" id="prevMonthName">Oportunidades no mês anterior</span>
+            </button>
+
+            <button type="button" class="metric-card gold metric-card-btn" data-periodo="atual" aria-pressed="false" onclick="definirPeriodo('atual')" title="Filtrar pelo mês atual">
                 <span class="metric-label">Contatos Este Mês</span>
                 <span class="metric-val" id="monthLeadsCount">0</span>
                 <span class="metric-sub" id="currentMonthName">Oportunidades no mês atual</span>
-            </div>
+            </button>
 
             <div class="metric-card green">
                 <span class="metric-label">Último Contato</span>
@@ -1518,8 +1530,46 @@
         }
 
         // 7. Renderização da Tabela & Métricas
+        // ---------- filtro por periodo (cards Total / Mes Anterior / Mes Atual) ----------
+        let periodoFiltro = 'total';
+
+        function mesAnteriorRef(base) {
+            let mes = base.getMonth() - 1;
+            let ano = base.getFullYear();
+            if (mes < 0) { mes = 11; ano -= 1; }
+            return { mes: mes, ano: ano };
+        }
+
+        function leadNoMes(lead, ref) {
+            if (!lead || !lead.data) return false;
+            const mm = String(ref.mes + 1).padStart(2, '0');
+            return String(lead.data).includes('/' + mm + '/' + ref.ano);
+        }
+
+        function aplicarPeriodoNosLeads(lista) {
+            const arr = Array.isArray(lista) ? lista : [];
+            if (periodoFiltro === 'total') return arr;
+            const agora = new Date();
+            const ref = periodoFiltro === 'anterior'
+                ? mesAnteriorRef(agora)
+                : { mes: agora.getMonth(), ano: agora.getFullYear() };
+            return arr.filter(l => leadNoMes(l, ref));
+        }
+
+        function aplicarPeriodoBtns() {
+            document.querySelectorAll('.metric-card-btn').forEach(btn => {
+                btn.setAttribute('aria-pressed', String(btn.getAttribute('data-periodo') === periodoFiltro));
+            });
+        }
+
+        function definirPeriodo(periodo) {
+            periodoFiltro = (periodo === 'anterior' || periodo === 'atual') ? periodo : 'total';
+            aplicarPeriodoBtns();
+            renderLeadsTable();
+        }
+
         function renderLeadsTable(leadsToRender) {
-            const leads = Array.isArray(leadsToRender) ? leadsToRender : getLeads();
+            const leads = aplicarPeriodoNosLeads(Array.isArray(leadsToRender) ? leadsToRender : getLeads());
             const tbody = document.getElementById('leadsTableBody');
             tbody.innerHTML = '';
 
@@ -1534,11 +1584,20 @@
             
             const monthLabel = document.getElementById('currentMonthName');
             if (monthLabel) {
-                monthLabel.innerText = `Oportunidades em ${monthNames[now.getMonth()]}`;
+                monthLabel.innerText = `Oportunidades em ${monthNames[now.getMonth()]} de ${currentYear}`;
             }
 
             const monthLeads = allLeads.filter(l => l.data && l.data.includes(`/${currentMonth}/${currentYear}`));
             document.getElementById('monthLeadsCount').innerText = monthLeads.length;
+
+            const prevRef = mesAnteriorRef(now);
+            const prevMonth = String(prevRef.mes + 1).padStart(2, '0');
+            const prevMonthLeads = allLeads.filter(l => l.data && l.data.includes(`/${prevMonth}/${prevRef.ano}`));
+            document.getElementById('prevMonthLeadsCount').innerText = prevMonthLeads.length;
+            const prevMonthLabel = document.getElementById('prevMonthName');
+            if (prevMonthLabel) {
+                prevMonthLabel.innerText = `Oportunidades em ${monthNames[prevRef.mes]} de ${prevRef.ano}`;
+            }
 
             if (allLeads.length > 0) {
                 document.getElementById('lastLeadTime').innerText = allLeads[0].hora || '--:--';
